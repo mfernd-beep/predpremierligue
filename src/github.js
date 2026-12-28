@@ -1,4 +1,5 @@
 const FILE='data/season.json';
+const FILES=new Set([FILE,'data/liga-portugal.json']);
 const BRANCH='main';
 export function githubConfig(owner,repo,token){
   owner=owner.trim();repo=repo.trim();token=token.trim();
@@ -6,7 +7,7 @@ export function githubConfig(owner,repo,token){
   if(!token)throw Error('Indica o token de acesso GitHub.');
   return {owner,repo,token};
 }
-function endpoint(c){return 'https://api.github.com/repos/'+encodeURIComponent(c.owner)+'/'+encodeURIComponent(c.repo)+'/contents/'+FILE}
+function endpoint(c){const file=c.file??FILE;if(!FILES.has(file))throw Error('Ficheiro de campeonato inválido.');return 'https://api.github.com/repos/'+encodeURIComponent(c.owner)+'/'+encodeURIComponent(c.repo)+'/contents/'+file}
 function headers(c){return {Accept:'application/vnd.github+json',Authorization:'Bearer '+c.token,'X-GitHub-Api-Version':'2022-11-28'}}
 function fromBase64(s){return new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)))}
 function toBase64(s){const bytes=new TextEncoder().encode(s);let str='';for(const byte of bytes)str+=String.fromCharCode(byte);return btoa(str)}
@@ -14,7 +15,7 @@ async function response(r){
   if(r.ok)return r.json();
   if(r.status===401)throw Error('Token inválido ou expirado.');
   if(r.status===403)throw Error('Acesso recusado: verifica Contents (Read and write) e as regras do repositório.');
-  if(r.status===404)throw Error('Repositório, branch main ou data/season.json não encontrado, ou token sem acesso.');
+  if(r.status===404)throw Error('Repositório, branch main ou JSON do campeonato não encontrado, ou token sem acesso.');
   if(r.status===409||r.status===422)throw Error('Conflito ou alteração recusada pelo GitHub. Atualiza os dados e tenta novamente.');
   throw Error('O GitHub devolveu um erro (HTTP '+r.status+'). Não foi confirmada a gravação.');
 }

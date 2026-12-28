@@ -88,10 +88,11 @@ export function backtest(matches){
 }
 export function metrics(rows){const n=rows.length,hits=rows.filter(r=>r.hit).length;return {n,hits,rate:n?hits/n:null,brier:n?rows.reduce((s,r)=>s+(r.p-(r.hit?1:0))**2,0)/n:null,average:n?avg(rows,r=>r.p):null}}
 export function validateData(data,base){
-  if(data?.season!=='2026/2027'||!Array.isArray(data.matches)||data.matches.length!==380)throw Error('O backup tem de conter os 380 jogos da época 2026/2027.');
+  const count=base.length,league=count===306?'pt':'en';
+  if(![306,380].includes(count)||data?.season!=='2026/2027'||(data.league??'en')!==league||!Array.isArray(data.matches)||data.matches.length!==count)throw Error('A base tem de conter os '+count+' jogos do campeonato selecionado, época 2026/2027.');
   const original=new Map(base.map(x=>[x.id,x])),seen=new Set();
   for(const m of data.matches){const o=original.get(m.id);if(!o||seen.has(m.id)||m.home!==o.home||m.away!==o.away||m.round!==o.round)throw Error('Calendário inválido ou com jogos duplicados.');
-    seen.add(m.id);if(!/^202[67]-\d\d-\d\d$/.test(m.date)||Number.isNaN(Date.parse(m.date))||new Date(m.date).toISOString().slice(0,10)!==m.date||!/^([01]\d|2[0-3]):[0-5]\d$/.test(m.time))throw Error('Data ou hora inválida.');
+    seen.add(m.id);if(!/^202[67]-\d\d-\d\d$/.test(m.date)||Number.isNaN(Date.parse(m.date))||new Date(m.date).toISOString().slice(0,10)!==m.date||!(m.time===null&&!isDone(m)||/^([01]\d|2[0-3]):[0-5]\d$/.test(m.time)))throw Error('Data ou hora inválida.');
     if(m.hg===null&&m.ag===null){if(m.first!==null)throw Error('Primeiro golo sem resultado.');continue}
     if(!isDone(m)||m.hg<0||m.ag<0||m.hg>99||m.ag>99)throw Error('Resultado inválido.');
     if(![null,'home','away','none'].includes(m.first)||(m.first==='home'&&!m.hg)||(m.first==='away'&&!m.ag)||(m.first==='none'&&m.hg+m.ag>0))throw Error('Primeiro golo incompatível com o resultado.');
