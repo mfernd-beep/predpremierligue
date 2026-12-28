@@ -1,0 +1,13 @@
+import fs from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {validateData} from '../src/model.js';
+const root=new URL('../',import.meta.url);
+const data=JSON.parse(await fs.readFile(new URL('data/season.json',root),'utf8'));
+const baseline=JSON.parse(await fs.readFile(new URL('test/fixtures/initial-season.json',root),'utf8'));
+validateData(data,baseline.matches);
+const out=new URL('_site/',root);
+await fs.rm(out,{recursive:true,force:true});
+await fs.mkdir(out,{recursive:true});
+for(const name of ['index.html','src','data'])await fs.cp(new URL(name,root),new URL(name,out),{recursive:true});
+await fs.writeFile(new URL('.nojekyll',out),'');
+console.log('Publicação pronta:',fileURLToPath(out),'—',data.matches.length,'jogos');
