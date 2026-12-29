@@ -1773,11 +1773,11 @@
       "time": "18:00",
       "home": "Marítimo",
       "away": "SC Braga",
-      "hg": null,
-      "ag": null,
-      "first": null,
-      "source": "Liga Portugal · comunicado 129",
-      "scheduleStatus": "scheduled"
+      "hg": 0,
+      "ag": 2,
+      "first": "away",
+      "source": "Registo manual",
+      "scheduleStatus": "played"
     },
     {
       "id": "gil-vicente-fc-fc-arouca",
