@@ -1786,11 +1786,11 @@
       "time": "18:45",
       "home": "Gil Vicente FC",
       "away": "FC Arouca",
-      "hg": null,
-      "ag": null,
-      "first": null,
-      "source": "Liga Portugal · comunicado 129",
-      "scheduleStatus": "scheduled"
+      "hg": 1,
+      "ag": 1,
+      "first": "away",
+      "source": "Registo manual",
+      "scheduleStatus": "played"
     },
     {
       "id": "fc-porto-cd-nacional",
