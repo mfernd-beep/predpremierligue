@@ -1,4 +1,4 @@
-import {isDone,byDate,teamsOf,result,pct,dec,form,standings,elo,predict,correct,backtest,metrics,validateData} from './model.js';
+import {isDone,byDate,teamsOf,result,pct,dec,form,standings,elo,predict,correct,backtest,metrics,validateData,attachPrediction,evaluatePrediction,validPredictionSnapshot} from './model.js';
 const $=s=>document.querySelector(s), root=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 import {githubConfig,readSeason,writeSeason,mergeMatch} from './github.js';
@@ -91,6 +91,11 @@ async function loadRemote(c){
  const record=await readSeason(leagueConnection(c));validateData(record.data,base.matches);
  return record;
 }
+function mergeResult(remote,previous,update){
+ const existing=remote.matches.find(m=>m.id===previous.id);
+ if(JSON.stringify(existing?.predictionSnapshot??null)!==JSON.stringify(previous.predictionSnapshot??null))throw Error('O prognóstico guardado foi alterado entretanto. Atualiza os dados do GitHub e confirma novamente.');
+ return mergeMatch(remote,previous,update);
+}
 function replaceData(remote){data={...base,matches:remote.matches};refresh()}
 function safeAction(button,on){busy=on;if(button){button.disabled=on;if(on){button.dataset.originalLabel=button.textContent;button.textContent='A processar…'}else if(button.dataset.originalLabel){button.textContent=button.dataset.originalLabel}}}
 function toast(msg){document.querySelector('.toast')?.remove();const el=document.createElement('div');el.className='toast';el.setAttribute('role','status');el.textContent=msg;document.body.appendChild(el);setTimeout(()=>el.remove(),4000)}
@@ -105,13 +110,52 @@ function statusSelect(){return '<select data-filter="status" aria-label="Estado"
 function marketSelect(){return '<select data-filter="market" aria-label="Mercado"><option value="all">Todos os mercados</option>'+Object.entries(marketNames).map(([k,v])=>'<option '+(s.market===k?'selected':'')+' value="'+k+'">'+v+'</option>').join('')+'</select>'}
 function filterMatches(list){return list.filter(m=>(s.round==='all'||m.round===s.round)&&(s.team==='all'||[m.home,m.away].includes(s.team))&&(s.status==='all'||(s.status==='done')===isDone(m))&&(!s.query||(m.home+' '+m.away).toLowerCase().includes(s.query.toLowerCase())))}
 function probBar(p){return '<div class="probbar"><div style="width:'+Math.round(p*100)+'%"></div></div>'}
+function outcomeLabel(m,market,choice){
+ if(market==='1X2')return choice==='1'?m.home:choice==='2'?m.away:'Empate';
+ if(market==='double')return ({'1X':'1X · Casa ou empate','X2':'X2 · Empate ou fora','12':'12 · Casa ou fora'})[choice]??choice;
+ if(market.startsWith('goals'))return (choice==='over'?'Mais de ':'Menos de ')+['1,5','2,5','3,5'][+market.at(-1)];
+ if(market==='btts')return choice==='yes'?'Sim':'Não';
+ if(market==='score')return choice.replace(':',' – ');
+ return choice==='home'?m.home:choice==='away'?m.away:choice==='none'?'Sem golos':'Desconhecido';
+}
+function realOutcome(m,market){
+ if(market==='1X2'||market==='double')return outcomeLabel(m,'1X2',result(m));
+ if(market.startsWith('goals'))return outcomeLabel(m,market,m.hg+m.ag>[1.5,2.5,3.5][+market.at(-1)]?'over':'under');
+ if(market==='btts')return outcomeLabel(m,market,m.hg>0&&m.ag>0?'yes':'no');
+ if(market==='score')return m.hg+' – '+m.ag;
+ return outcomeLabel(m,'first',m.first);
+}
+function tally(rows){const hits=rows.filter(r=>r.hit===true).length,misses=rows.filter(r=>r.hit===false).length,unknown=rows.filter(r=>r.hit===null).length,n=hits+misses;return {hits,misses,unknown,n,rate:n?hits/n:null}}
+function reportCard(m,e,open=false){
+ const t=tally(e.rows);
+ return '<details class="panel" style="margin-top:12px;padding:14px" '+(open?'open':'')+'><summary style="cursor:pointer"><strong>'+esc(m.home)+' '+m.hg+' – '+m.ag+' '+esc(m.away)+'</strong><span style="display:block;margin:6px 0 0;font-size:13px" class="muted">'+(t.n?'<b class="green">'+t.hits+' / '+t.n+' certos · '+pct(t.rate)+'</b> · '+t.misses+' errados'+(t.unknown?' · '+t.unknown+' não avaliado(s)':''):'Dados insuficientes para avaliar')+'</span></summary>'+
+  '<p class="muted" style="font-size:12px;margin:12px 0">'+(e.mode==='saved'?'Prognóstico guardado no momento do registo, antes de aplicar o resultado.':e.mode==='retrospective'?'Análise retrospetiva: não existia um prognóstico guardado para este jogo.':'Amostra insuficiente na data do jogo.')+'</p>'+
+  (e.rows.length?'<div class="tablewrap"><table class="smalltable"><thead><tr><th>Mercado / prognóstico</th><th>Real</th><th>Acerto</th></tr></thead><tbody>'+e.rows.map(r=>'<tr><td><strong>'+esc(marketNames[r.market])+'</strong><div class="muted" style="font-size:12px;margin-top:3px">'+esc(outcomeLabel(m,r.market,r.choice))+' · '+pct(r.p)+'</div></td><td>'+esc(realOutcome(m,r.market))+'</td><td><span class="'+(r.hit===true?'green':r.hit===false?'red':'muted')+'" style="white-space:nowrap;font-weight:650">'+(r.hit===true?'✓ Certo':r.hit===false?'✕ Errado':'— N/A')+'</span></td></tr>').join('')+'</tbody></table></div>':'')+
+  '</details>';
+}
+function showReport(ids,afterSave=false){const completed=ids.filter(id=>matches.some(m=>m.id===id&&isDone(m)));if(!completed.length)return;modal={type:'report',ids:completed,afterSave};}
+function reportBody(){
+ const games=modal.ids.map(id=>matches.find(m=>m.id===id&&isDone(m))).filter(Boolean),evaluated=games.map(m=>({m,e:evaluatePrediction(m,matches)}));
+ const t=tally(evaluated.flatMap(x=>x.e.rows)),saved=evaluated.filter(x=>x.e.mode==='saved').length,retro=evaluated.filter(x=>x.e.mode==='retrospective').length,noModel=evaluated.length-saved-retro;
+ return '<div class="modalheader"><div><div class="eyebrow">'+esc(league().name)+'</div><h2>'+ (modal.afterSave?'Resultados guardados · acertos':'Acertos dos prognósticos')+'</h2><p class="muted">'+games.length+' '+(games.length===1?'jogo concluído':'jogos concluídos')+'</p></div><button class="quiet" data-act="close">Fechar</button></div>'+
+ '<div class="modalstats"><div class="stat"><label>Acerto</label><strong class="green">'+(t.rate===null?'—':pct(t.rate))+'</strong></div><div class="stat"><label>Certos</label><strong class="green">'+t.hits+'</strong></div><div class="stat"><label>Errados</label><strong class="red">'+t.misses+'</strong></div></div>'+
+ '<p class="muted" style="font-size:13px">'+t.n+' mercados avaliados'+(t.unknown?' · '+t.unknown+' não avaliados (primeiro golo desconhecido)':'')+'. '+(saved?saved+' jogo(s) com prognóstico guardado. ':'')+(retro?retro+' jogo(s) com análise retrospetiva. ':'')+(noModel?noModel+' sem amostra suficiente. ':'')+'Uma seleção por mercado; o primeiro golo desconhecido não conta como erro.</p>'+
+ evaluated.map(({m,e})=>reportCard(m,e,evaluated.length<=3)).join('')+
+ '<div class="actions" style="margin-top:16px"><button class="primary" data-act="close">Concluir</button></div>';
+}
+function savedAccuracyPanel(){
+ const saved=matches.filter(m=>isDone(m)&&validPredictionSnapshot(m.predictionSnapshot));const t=tally(saved.flatMap(m=>evaluatePrediction(m,matches).rows));
+ return '<section class="panel" style="margin:0 0 18px"><div class="sectiontitle"><div><h2>Acertos dos prognósticos guardados</h2><p class="muted" style="margin:5px 0;font-size:13px">'+(saved.length?saved.length+' jogos · '+t.hits+' certos / '+t.n+' mercados avaliados'+(t.unknown?' · '+t.unknown+' não avaliados':''):'Os próximos resultados registados passam a guardar o prognóstico para comparar com o resultado real.')+'</p></div><strong class="green" style="font-size:24px">'+(t.rate===null?'—':pct(t.rate))+'</strong></div><button class="mini quiet" data-act="finished-games">Ver jogos concluídos</button></section>';
+}
+
 function matchCard(m,admin=false){
   const done=isDone(m),p=done?null:forecasts.get(m.id),top=p?.markets[0].options[0];
+  const t=done?tally(validPredictionSnapshot(m.predictionSnapshot)?evaluatePrediction(m,matches).rows:history.filter(x=>x.match.id===m.id)):null;
   return '<article class="matchcard"><div class="matchmeta"><span>J'+m.round+' · '+matchDate(m)+' · '+esc(matchTime(m))+'</span><span class="pill '+(done?'live':'pending')+'">'+(done?'Final':'Agendado')+'</span></div>'+
     '<div class="teamrow"><span class="teamlabel">'+crest(m.home)+esc(m.home)+'</span><b class="score '+(!done?'expected':'')+'">'+(done?m.hg:p?p.top.h:'–')+'</b></div>'+
     '<div class="teamrow"><span class="teamlabel">'+crest(m.away)+esc(m.away)+'</span><b class="score '+(!done?'expected':'')+'">'+(done?m.ag:p?p.top.a:'–')+'</b></div>'+
     (p?'<div class="probs">'+p.probs.map(v=>'<span style="width:'+v*100+'%"></span>').join('')+'</div><div class="probtext"><span>1 <b>'+pct(p.probs[0])+'</b></span><span>X <b>'+pct(p.probs[1])+'</b></span><span>2 <b>'+pct(p.probs[2])+'</b></span></div>':done?'<p class="muted" style="font-size:12px;margin:12px 0 0">Primeiro golo: '+esc(m.first==='home'?sn(m.home):m.first==='away'?sn(m.away):m.first==='none'?'Sem golos':'Desconhecido')+'</p>':'<p class="muted" style="font-size:12px">Dados insuficientes para previsão.</p>')+
-    '<div class="footmatch"><span>'+(p?'Previsão: <b class="green">'+esc(top.label==='Empate'?'X':top.key)+' · '+pct(top.p)+'</b>':done?'Resultado registado':'')+'</span><button class="mini" data-act="'+(admin?'edit':'detail')+'" data-id="'+m.id+'">'+(admin?(done?'Editar resultado':'Inserir resultado'):(done?'Ver análise':'Analisar jogo'))+'</button></div></article>'
+    '<div class="footmatch" style="flex-wrap:wrap"><span>'+(p?'Previsão: <b class="green">'+esc(top.label==='Empate'?'X':top.key)+' · '+pct(top.p)+'</b>':done?(t.n?'Acertos: <b class="green">'+t.hits+'/'+t.n+'</b> · '+pct(t.rate):'Resultado registado'):'')+'</span>'+(done&&admin?'<button class="mini quiet" data-act="report" data-id="'+m.id+'">Ver acertos</button>':'')+'<button class="mini" data-act="'+(admin?'edit':done?'report':'detail')+'" data-id="'+m.id+'">'+(admin?(done?'Editar resultado':'Inserir resultado'):(done?'Ver acertos':'Analisar jogo'))+'</button></div></article>'
 }
 function rankItems(list){let options=[];for(const m of list){const p=forecasts.get(m.id);if(!p)continue;for(const market of p.markets){if(s.market!=='all'&&market.key!==s.market)continue;const o=market.options[0];if(o.p*100>=s.min)options.push({m,market,o});}}
 return options.sort((a,b)=>b.o.p-a.o.p)}
@@ -119,7 +163,7 @@ function rankRow(x){const{m,market,o}=x;return '<div class="rankitem"><div class
 function tableView(full=true){return '<div class="tablewrap"><table class="smalltable"><thead><tr><th>#</th><th>Equipa</th><th class="num">J</th>'+(full?'<th class="num">V</th><th class="num">E</th><th class="num">D</th><th class="num">GM</th><th class="num">GS</th>':'')+'<th class="num">DG</th><th class="num">Pts</th>'+(full?'<th>Forma</th>':'')+'</tr></thead><tbody>'+table.slice(0,full?league().teams:5).map((t,i)=>'<tr><td class="'+(i<4?'green':'muted')+'">'+(i+1)+'</td><td><span class="teamlabel">'+crest(t.team)+esc(full?t.team:sn(t.team))+'</span></td><td class="num">'+t.p+'</td>'+(full?['w','d','l','gf','ga'].map(k=>'<td class="num">'+t[k]+'</td>').join(''):'')+'<td class="num">'+(t.gd>0?'+':'')+t.gd+'</td><td class="num"><b>'+t.pts+'</b></td>'+(full?'<td>'+formTags(t.form)+'</td>':'')+'</tr>').join('')+'</tbody></table></div>'}
 function renderDashboard(){const done=matches.filter(isDone).length, upcoming=matches.filter(m=>m.round===nextRound()&&!isDone(m)),m=metrics(history.filter(x=>x.key==='1X2'));const total=metrics(history);
   return head('Visão geral','Os teus dados, previsões e resultados da época em curso.','<button class="primary" data-page="admin">Registar resultados</button>')+
-  stats([['Jogos concluídos',done+' / '+league().total,Math.round(done/league().total*100)+'% da época'],['Por realizar',league().total-done,'Jornada '+nextRound()+' a seguir'],['Acerto 1X2',m.rate===null?'—':pct(m.rate),m.hits+' / '+m.n+' previsões testadas'],['Acerto global',total.rate===null?'—':pct(total.rate),total.n+' mercados testados']])+
+  stats([['Jogos concluídos',done+' / '+league().total,Math.round(done/league().total*100)+'% da época'],['Por realizar',league().total-done,'Jornada '+nextRound()+' a seguir'],['Acerto 1X2',m.rate===null?'—':pct(m.rate),m.hits+' / '+m.n+' · retrospetivo'],['Acerto global',total.rate===null?'—':pct(total.rate),total.n+' mercados · retrospetivo']])+savedAccuracyPanel()+
   '<div class="layout2"><section><div class="sectiontitle"><div><h2>Próximos jogos</h2><small>Jornada '+nextRound()+' · '+upcoming.length+' jogos</small></div><button class="quiet mini" data-act="allgames">Ver todos os jogos</button></div><div class="matchgrid">'+(upcoming.length?upcoming.slice(0,6).map(x=>matchCard(x)).join(''):'<div class="empty">Época concluída.</div>')+'</div></section><aside><section class="panel"><div class="sectiontitle"><h2>Maiores probabilidades</h2></div>'+rankItems(upcoming).slice(0,5).map(rankRow).join('')+'<button class="quiet" style="width:100%;margin-top:12px" data-page="predictions">Ver prognósticos</button></section><section class="panel" style="margin-top:16px"><div class="sectiontitle"><h2>Classificação</h2></div>'+tableView(false)+'<button class="mini quiet" style="width:100%;margin-top:12px" data-page="table">Ver tabela completa</button></section></aside></div>';
 }
 // Drafts are separate by league and remain in memory until a confirmed commit.
@@ -154,7 +198,7 @@ function batchCard(m){
  score('hg',m.home)+score('ag',m.away)+
  '<label class="fieldlabel" style="display:block;margin-top:12px;font-size:12px">Primeiro golo (opcional)<select style="display:block;width:100%;margin-top:5px"'+attr('first')+'>'+[['','Desconhecido'],['home',m.home],['away',m.away],['none','Sem golos']].map(([k,label])=>'<option value="'+k+'" '+(v.first===k?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>'+
  '<details style="margin-top:12px" '+(!m.time?'open':'')+'><summary class="muted" style="font-size:12px;cursor:pointer">'+(!m.time?'Confirmar data e hora':'Editar data e hora')+'</summary><div class="formfields" style="margin-top:8px"><label>Data<input style="width:100%" type="date" value="'+esc(v.date)+'"'+attr('date')+'></label><label>Hora<input style="width:100%" type="time" value="'+esc(v.time)+'"'+attr('time')+'></label></div></details>'+
- '<div class="actions" style="margin-top:8px"><button class="mini quiet" data-act="batch-reset" data-id="'+esc(m.id)+'">Limpar alterações</button></div></article>'
+ '<div class="actions" style="margin-top:8px">'+(isDone(m)?'<button class="mini quiet" data-act="report" data-id="'+esc(m.id)+'">Ver acertos</button>':'')+'<button class="mini quiet" data-act="batch-reset" data-id="'+esc(m.id)+'">Limpar alterações</button></div></article>'
 }
 function batchBar(){
  const n=batch().size;
@@ -181,10 +225,10 @@ async function saveBatch(button){
  const drafts=batch(),entries=[...drafts.values()];
  let updates;
  try{
-   updates=entries.map(e=>({previous:e.previous,update:batchUpdate(e)}));
+   updates=entries.map(e=>({previous:e.previous,update:attachPrediction(e.previous,batchUpdate(e),matches)}));
    // Validate against the currently displayed data before any network request.
    let local=data;
-   for(const e of updates)local=mergeMatch(local,e.previous,e.update);
+   for(const e of updates)local=mergeResult(local,e.previous,e.update);
    validateData(local,base.matches);
  }catch(err){toast(err.message);return}
  const visible=new Set(filterMatches(matches).map(m=>m.id));
@@ -194,12 +238,12 @@ async function saveBatch(button){
  try{
    const remote=await loadRemote(connection);let next=remote.data;
    for(const e of updates){
-     try{next=mergeMatch(next,e.previous,e.update)}
+     try{next=mergeResult(next,e.previous,e.update)}
      catch(err){throw Error(e.previous.home+' – '+e.previous.away+': '+err.message+' Limpa as alterações desse jogo e volta a introduzi-las.')}
    }
    validateData(next,base.matches);
    await writeSeason(leagueConnection(connection),next,remote.sha,'Atualizar '+updates.length+' jogos · '+league().name);
-   drafts.clear();replaceData(next);toast(updates.length+' jogo(s) guardado(s) num único commit. Publicação pendente.');
+   drafts.clear();replaceData(next);showReport(updates.map(e=>e.update.id),true);toast(updates.length+' jogo(s) guardado(s) num único commit. Publicação pendente.');
  }catch(err){toast(err.message)}
  finally{safeAction(button,false);render()}
 }
@@ -231,15 +275,15 @@ function render(){const p=s.page;const content=p==='dashboard'?renderDashboard()
   root.innerHTML='<div class="layout"><aside class="sidebar"><div class="brand"><div class="brandmark">FP</div><div><strong>Football Predictor</strong><small>Football analytics</small></div></div><div class="league-picker"><label for="league-select">Campeonato</label><select id="league-select" aria-label="Campeonato">'+Object.entries(leagues).map(([k,v])=>'<option value="'+k+'" '+(k===leagueId?'selected':'')+'>'+esc(v.name)+'</option>').join('')+'</select></div><nav aria-label="Navegação">'+navs.map(([k,i,l])=>'<button class="navlink '+(k===p?'active':'')+'" data-page="'+k+'"><span class="navicon" aria-hidden="true">'+i+'</span>'+l+'</button>').join('')+'</nav><div class="sidefoot"><strong>Época 2026/27</strong><br>Dados no GitHub · Resultados manuais<br>Modelo Poisson + Elo</div></aside><main class="main"><div class="topbar"><span class="crumb">Football Predictor / '+navs.find(x=>x[0]===p)[2]+'</span><span class="seasonpill"><span class="dot"></span> Época 2026/2027</span></div>'+content+'<footer class="footer">Dados da época 2026/27 · Probabilidades estimadas, não garantias · Atualização manual</footer></main></div>';
   if(modal)renderModal();
 }
-function renderModal(){const m=matches.find(x=>x.id===modal.id);if(!m)return;const done=isDone(m);let body='';
- if(modal.type==='edit'){
+function renderModal(){const m=matches.find(x=>x.id===modal.id);if(!m&&modal.type!=='report')return;const done=m&&isDone(m);let body='';
+ if(modal.type==='report'){body=reportBody()}else if(modal.type==='edit'){
   body='<div class="modalheader"><div><div class="eyebrow">Jornada '+m.round+'</div><h2>Registar resultado</h2><p class="muted">'+esc(m.home)+' – '+esc(m.away)+'</p></div><button class="quiet" data-act="close">Fechar</button></div><form id="editform" class="editform"><div class="formfields"><label>Data<input name="date" type="date" value="'+m.date+'" required></label><label>Hora<input name="time" type="time" value="'+(m.time??'')+'"></label></div><div class="editrow"><label class="teamlabel" for="hg">'+crest(m.home)+esc(m.home)+'</label><input id="hg" type="number" min="0" max="99" name="hg" placeholder="–" value="'+(done?m.hg:'')+'"></div><div class="editrow"><label class="teamlabel" for="ag">'+crest(m.away)+esc(m.away)+'</label><input id="ag" type="number" min="0" max="99" name="ag" placeholder="–" value="'+(done?m.ag:'')+'"></div><label class="fieldlabel">Primeiro golo (opcional)<select name="first" style="display:block;width:100%;margin-top:6px">'+[[null,'Desconhecido'],['home',m.home],['away',m.away],['none','Sem golos']].map(([k,l])=>'<option value="'+(k??'')+'" '+(m.first===k?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label><p class="muted" style="font-size:13px">Deixa ambos os golos vazios para alterar apenas a data/hora de um jogo pendente. Confirma a data e hora reais antes de registar um resultado. Se preencheres um resultado, o modelo é atualizado automaticamente.</p><div class="actions"><button type="button" class="quiet" data-act="close">Cancelar</button><button type="submit" class="primary">Guardar</button></div></form>';
  }else{
    const p=done?predict(m,matches):forecasts.get(m.id);
    body='<div class="modalheader"><div><div class="eyebrow">Jornada '+m.round+' · '+matchDate(m)+' · '+esc(matchTime(m))+'</div><h2>'+esc(m.home)+' – '+esc(m.away)+'</h2><p class="muted">'+(done?'Resultado real '+m.hg+' – '+m.ag+' · análise retrospetiva':'Análise pré-jogo')+'</p></div><button class="quiet" data-act="close">Fechar</button></div>'+
    (p?'<div class="modalstats"><div class="stat"><label>Golos esperados · Casa</label><strong>'+dec(p.h)+'</strong></div><div class="stat"><label>Resultado mais provável</label><strong class="green">'+p.top.h+' – '+p.top.a+'</strong></div><div class="stat"><label>Golos esperados · Fora</label><strong>'+dec(p.a)+'</strong></div></div><div class="notice">Modelo baseado em '+p.n+' jogos de dias anteriores. Odd justa = 1/p. '+(done?'Acertos relativos à validação retrospetiva.':'Estimativas sujeitas a incerteza.')+'</div><div class="detailsgrid">'+p.markets.map(market=>'<section class="marketbox"><h3>'+esc(market.label)+'</h3><div class="marketrow markethead"><span>Opção</span><b>Prob.</b><span>Odd justa</span></div>'+market.options.map(o=>'<div class="marketrow"><span>'+esc(o.label)+(done&&correct(m,market.key,o.key)===true?' <b class="green">✓</b>':'')+'</span><b class="green">'+pct(o.p)+'</b><span>'+dec(1/o.p)+'</span><div class="bar">'+probBar(o.p)+'</div></div>').join('')+'</section>').join('')+'</div>':'<div class="empty">Amostra insuficiente para calcular previsões fiáveis no início da época.</div>')+'<div class="actions" style="margin-top:18px"><button data-act="edit" data-id="'+m.id+'">Editar resultado / data</button></div>';
  }
- document.querySelector('.modalwrap')?.remove();const el=document.createElement('div');el.className='modalwrap';el.innerHTML='<section class="modal" role="dialog" aria-modal="true" aria-label="'+(modal.type==='edit'?'Editar jogo':'Análise do jogo')+'">'+body+'</section>';document.body.appendChild(el);el.querySelector('button')?.focus();
+ document.querySelector('.modalwrap')?.remove();const el=document.createElement('div');el.className='modalwrap';el.innerHTML='<section class="modal" role="dialog" aria-modal="true" aria-label="'+(modal.type==='edit'?'Editar jogo':'Análise do jogo')+'">'+body+'</section>';document.body.appendChild(el);el.querySelector?.('button')?.focus();
 }
 function closeModal(){modal=null;document.querySelector('.modalwrap')?.remove()}
 function go(page){closeModal();s={...s,page,round:page==='admin'||page==='predictions'?nextRound():s.round,team:'all',status:'all',market:'all',min:0,query:'',historyLimit:30};if(page==='admin')s.status='future';render();window.scrollTo(0,0)}
@@ -253,6 +297,8 @@ document.addEventListener('click',async e=>{if(busy)return;const b=e.target.clos
   if(a==='batch-reset'){batch().delete(b.dataset.id);render();return}
   if(a==='batch-reset-all'){if(batch().size&&confirm('Limpar todas as alterações ainda não guardadas deste campeonato?')){batch().clear();render()}return}
   if(a==='batch-save'){await saveBatch(b);return}
+  if(a==='report'){showReport([b.dataset.id]);if(modal)renderModal();return}
+  if(a==='finished-games'){go('admin');s.round='all';s.status='done';render();return}
   if(a==='detail'||a==='edit'){modal={type:a,id:b.dataset.id};renderModal()}
   else if(a==='close')closeModal();
   else if(a==='prev'||a==='next'){s.round=Math.min(league().rounds,Math.max(1,(s.round==='all'?nextRound():s.round)+(a==='prev'?-1:1)));render()}
@@ -276,8 +322,8 @@ document.addEventListener('change',async e=>{const el=e.target;if(el.dataset?.ba
       const remote=await loadRemote(connection);
       const current=new Map(data.matches.map(x=>[x.id,x]));
       const fields=['date','time','hg','ag','first'];
-      if(remote.data.matches.some(x=>fields.some(k=>x[k]!==current.get(x.id)?.[k])))throw Error('Existem alterações no GitHub. Atualiza os dados antes de importar.');
-      const next={...remote.data,matches:d.matches.map(x=>({id:x.id,round:x.round,home:x.home,away:x.away,date:x.date,time:x.time,hg:x.hg,ag:x.ag,first:x.first,source:'Backup importado',...(x.scheduleStatus?{scheduleStatus:x.scheduleStatus}:{})}))};
+      if(remote.data.matches.some(x=>fields.some(k=>x[k]!==current.get(x.id)?.[k])||JSON.stringify(x.predictionSnapshot??null)!==JSON.stringify(current.get(x.id)?.predictionSnapshot??null)))throw Error('Existem alterações no GitHub. Atualiza os dados antes de importar.');
+      const next={...remote.data,matches:d.matches.map(x=>({id:x.id,round:x.round,home:x.home,away:x.away,date:x.date,time:x.time,hg:x.hg,ag:x.ag,first:x.first,source:'Backup importado',...(x.scheduleStatus?{scheduleStatus:x.scheduleStatus}:{}),...(x.predictionSnapshot?{predictionSnapshot:x.predictionSnapshot}:{})}))};
       await writeSeason(leagueConnection(connection),next,remote.sha,'Importar backup de resultados');
       replaceData(next);render();toast('Backup guardado no GitHub. Publicação pendente.');
     }catch(err){toast(err.message)}finally{busy=false;el.value=''}
@@ -301,14 +347,14 @@ document.addEventListener('submit',async e=>{
   if((hg==='')!==(ag==='')){toast('Preenche ambos os resultados ou mantém ambos vazios.');return}
   if(hg===''){hg=null;ag=null;first=null;if(isDone(m)&&!confirm('Remover o resultado já registado?'))return}
   else {hg=Number(hg);ag=Number(ag);if(hg===0&&ag===0)first='none';else if(hg===0)first='away';else if(ag===0)first='home';if(first==='none'&&hg+ag>0){toast('O primeiro golo é incompatível com o resultado.');return}}
-  const update={...m,date:f.get('date'),time:f.get('time')||null,hg,ag,first,source:'Registo manual',...(leagueId==='pt'?{scheduleStatus:hg!==null?'played':f.get('time')?'scheduled':'provisional'}:{})};const newData={...data,matches:matches.map(x=>x.id===m.id?update:x)};
+  const update=attachPrediction(m,{...m,date:f.get('date'),time:f.get('time')||null,hg,ag,first,source:'Registo manual',...(leagueId==='pt'?{scheduleStatus:hg!==null?'played':f.get('time')?'scheduled':'provisional'}:{})},matches);const newData={...data,matches:matches.map(x=>x.id===m.id?update:x)};
   try{validateData(newData,base.matches)}catch(err){toast(err.message);return}
   const btn=e.target.querySelector('button[type="submit"]');safeAction(btn,true);
   try{
     const remote=await loadRemote(connection);
-    const next=mergeMatch(remote.data,m,update);validateData(next,base.matches);
+    const next=mergeResult(remote.data,m,update);validateData(next,base.matches);
     await writeSeason(leagueConnection(connection),next,remote.sha,'Resultado: '+m.home+' vs '+m.away+' ('+(hg===null?'data/horário':hg+'-'+ag)+')');
-    replaceData(next);closeModal();render();toast('Resultado guardado no GitHub. Publicação pendente.');
+    replaceData(next);closeModal();showReport([update.id],true);render();toast('Resultado guardado no GitHub. Publicação pendente.');
   }catch(err){toast(err.message)}finally{safeAction(btn,false)}
 });
 if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('beforeunload',e=>{if(Object.values(batchDrafts).some(d=>d.size)){e.preventDefault();e.returnValue=''}});

@@ -87,12 +87,43 @@ export function backtest(matches){
   }return rows;
 }
 export function metrics(rows){const n=rows.length,hits=rows.filter(r=>r.hit).length;return {n,hits,rate:n?hits/n:null,brier:n?rows.reduce((s,r)=>s+(r.p-(r.hit?1:0))**2,0)/n:null,average:n?avg(rows,r=>r.p):null}}
+// The snapshot contains only the top pick of each market from the data loaded
+// immediately before the final result is registered (not a proof of pre-kickoff publication).
+const SNAPSHOT_CHOICES={ '1X2':['1','X','2'],double:['1X','X2','12'],goals0:['over','under'],goals1:['over','under'],goals2:['over','under'],btts:['yes','no'],score:null,first:['home','away','none'] };
+export function capturePrediction(match,all,capturedAt=new Date().toISOString()){
+ const p=predict(match,all);if(!p)return null;
+ return {version:1,capturedAt,matchDate:match.date,picks:p.markets.map(m=>({market:m.key,choice:m.options[0].key,p:m.options[0].p}))};
+}
+export function attachPrediction(previous,update,all,capturedAt){
+ if(!isDone(update))return previous.predictionSnapshot?{...update,predictionSnapshot:null}:update;
+ if(isDone(previous))return update; // correction: preserve the recorded forecast, never fabricate one for historical results
+ const snapshot=capturePrediction(update,all,capturedAt);
+ return snapshot?{...update,predictionSnapshot:snapshot}:update;
+}
+export function validPredictionSnapshot(s){
+ if(!s||s.version!==1||typeof s.capturedAt!=='string'||!Number.isFinite(Date.parse(s.capturedAt))||typeof s.matchDate!=='string'||!/^202[67]-\d\d-\d\d$/.test(s.matchDate)||!Number.isFinite(Date.parse(s.matchDate))||!Array.isArray(s.picks)||s.picks.length!==Object.keys(SNAPSHOT_CHOICES).length)return false;
+ const seen=new Set();
+ return s.picks.every(p=>{
+   if(!p||!Object.hasOwn(SNAPSHOT_CHOICES,p.market)||seen.has(p.market)||typeof p.choice!=='string'||!Number.isFinite(p.p)||p.p<0||p.p>1)return false;
+   seen.add(p.market);const allowed=SNAPSHOT_CHOICES[p.market];
+   return allowed?allowed.includes(p.choice):/^\d{1,2}:\d{1,2}$/.test(p.choice);
+ });
+}
+export function evaluatePrediction(match,all){
+ if(!isDone(match))return {mode:'unavailable',rows:[]};
+ const saved=validPredictionSnapshot(match.predictionSnapshot);
+ const snapshot=saved?match.predictionSnapshot:capturePrediction(match,all);
+ if(!snapshot)return {mode:'unavailable',rows:[]};
+ return {mode:saved?'saved':'retrospective',snapshot,rows:snapshot.picks.map(p=>({...p,hit:correct(match,p.market,p.choice)}))};
+}
+
 export function validateData(data,base){
   const count=base.length,league=count===306?'pt':'en';
   if(![306,380].includes(count)||data?.season!=='2026/2027'||(data.league??'en')!==league||!Array.isArray(data.matches)||data.matches.length!==count)throw Error('A base tem de conter os '+count+' jogos do campeonato selecionado, época 2026/2027.');
   const original=new Map(base.map(x=>[x.id,x])),seen=new Set();
   for(const m of data.matches){const o=original.get(m.id);if(!o||seen.has(m.id)||m.home!==o.home||m.away!==o.away||m.round!==o.round)throw Error('Calendário inválido ou com jogos duplicados.');
     seen.add(m.id);if(!/^202[67]-\d\d-\d\d$/.test(m.date)||Number.isNaN(Date.parse(m.date))||new Date(m.date).toISOString().slice(0,10)!==m.date||!(m.time===null&&!isDone(m)||/^([01]\d|2[0-3]):[0-5]\d$/.test(m.time)))throw Error('Data ou hora inválida.');
+    if(m.predictionSnapshot!=null&&(!isDone(m)||!validPredictionSnapshot(m.predictionSnapshot)))throw Error('Prognóstico guardado inválido.');
     if(m.hg===null&&m.ag===null){if(m.first!==null)throw Error('Primeiro golo sem resultado.');continue}
     if(!isDone(m)||m.hg<0||m.ag<0||m.hg>99||m.ag>99)throw Error('Resultado inválido.');
     if(![null,'home','away','none'].includes(m.first)||(m.first==='home'&&!m.hg)||(m.first==='away'&&!m.ag)||(m.first==='none'&&m.hg+m.ag>0))throw Error('Primeiro golo incompatível com o resultado.');
