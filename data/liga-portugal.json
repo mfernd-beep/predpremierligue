@@ -1799,11 +1799,11 @@
       "time": "20:45",
       "home": "FC Porto",
       "away": "CD Nacional",
-      "hg": null,
-      "ag": null,
-      "first": null,
-      "source": "Liga Portugal · comunicado 129",
-      "scheduleStatus": "scheduled"
+      "hg": 3,
+      "ag": 1,
+      "first": "home",
+      "source": "Registo manual",
+      "scheduleStatus": "played"
     },
     {
       "id": "casa-pia-ac-fc-famalicao",
