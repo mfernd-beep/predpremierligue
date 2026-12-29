@@ -2,7 +2,39 @@ import {isDone,byDate,teamsOf,result,pct,dec,form,standings,elo,predict,correct,
 const $=s=>document.querySelector(s), root=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 import {githubConfig,readSeason,writeSeason,mergeMatch} from './github.js';
-let connection=null,busy=false;
+let connection=null,busy=false,savedConnection=null,restoreError='';
+const storageKey='football-predictor:github:v1:'+new URL('../',import.meta.url).pathname;
+// Opt-in only. This is browser storage, not a secure credential vault.
+function readSavedConnection(){
+  try{
+    const raw=globalThis.localStorage?.getItem(storageKey);
+    if(!raw)return null;
+    const c=JSON.parse(raw);
+    return githubConfig(c.owner,c.repo,c.token);
+  }catch{return null}
+}
+function saveConnection(c){
+  try{
+    if(!globalThis.localStorage)return false;
+    globalThis.localStorage.setItem(storageKey,JSON.stringify({owner:c.owner,repo:c.repo,token:c.token}));
+    savedConnection=c;return true;
+  }catch{return false}
+}
+function forgetConnection(){
+  try{globalThis.localStorage?.removeItem(storageKey);savedConnection=null;restoreError='';return true}
+  catch{return false}
+}
+async function restoreConnection(button){
+  if(!savedConnection||busy)return;
+  safeAction(button,true);
+  try{
+    const c=savedConnection,r=await loadRemote(c);
+    connection=c;restoreError='';replaceData(r.data);s.round=nextRound();
+  }catch(err){
+    connection=null;restoreError=err.message;
+  }finally{safeAction(button,false);render()}
+}
+
 const leagues={
  en:{name:'Premier League',file:'data/season.json',rounds:38,total:380,teams:20,backup:'premier-league'},
  pt:{name:'Liga Portugal Betclic',file:'data/liga-portugal.json',rounds:34,total:306,teams:18,backup:'liga-portugal'}
@@ -52,8 +84,8 @@ function refresh(){
   forecasts=new Map(matches.filter(m=>!isDone(m)).map(m=>[m.id,predict(m,matches)]));
 }
 function connectionPanel(){
-  if(connection)return '<section class="panel" style="margin-bottom:18px"><div class="sectiontitle"><div><h2>Ligação ao GitHub</h2><p class="muted" style="margin:5px 0">Ligado a <b>'+esc(connection.owner+'/'+connection.repo)+'</b> · branch main</p></div><span class="pill live">Ligado</span></div><div class="actions" style="justify-content:flex-start"><button data-act="sync">Atualizar dados do GitHub</button><button data-act="disconnect" class="quiet">Desligar</button></div><p class="footer">Cada resultado é gravado no ficheiro '+esc(league().file)+' do repositório, e o GitHub Actions publica a nova versão. A publicação pode demorar alguns minutos.</p></section>';
-  return '<section class="panel" style="margin-bottom:18px"><div class="sectiontitle"><div><h2>Ligação ao GitHub</h2><p class="muted" style="margin:5px 0">Liga o teu repositório para editar resultados de '+esc(league().name)+'.</p></div><span class="pill pending">Desligado</span></div><form id="connectform" class="editform" autocomplete="off"><div class="formfields"><label>Utilizador GitHub<input name="owner" required placeholder="O teu utilizador" value="'+esc(hostedOwner)+'"></label><label>Repositório<input name="repo" required placeholder="premier-league-predictor" value="'+esc(hostedRepo||'premier-league-predictor')+'"></label></div><label class="fieldlabel">Personal Access Token<input name="token" type="password" autocomplete="off" required placeholder="github_pat_…" style="display:block;width:100%;margin-top:6px"></label><div class="actions" style="justify-content:flex-start"><button class="primary" type="submit">Ligar ao GitHub</button></div></form><p class="footer">O token fica apenas na memória desta página: não é gravado no JSON, localStorage ou repositório. Ao atualizar a página, é necessário voltar a introduzi-lo. Usa um token fine-grained limitado a este repositório com Contents: Read and write.</p></section>';
+  if(connection)return '<section class="panel" style="margin-bottom:18px"><div class="sectiontitle"><div><h2>Ligação ao GitHub</h2><p class="muted" style="margin:5px 0">Ligado a <b>'+esc(connection.owner+'/'+connection.repo)+'</b> · branch main</p>'+(savedConnection?'<p class="green" style="font-size:12px;margin:6px 0">✓ Token memorizado neste dispositivo</p>':'<p class="muted" style="font-size:12px;margin:6px 0">Ligação apenas nesta sessão</p>')+'</div><span class="pill live">Ligado</span></div><div class="actions" style="justify-content:flex-start"><button data-act="sync">Atualizar dados do GitHub</button><button data-act="disconnect" class="quiet">'+(savedConnection?'Desligar e esquecer token':'Desligar')+'</button></div><p class="footer">Cada resultado é gravado no ficheiro '+esc(league().file)+' do repositório, e o GitHub Actions publica a nova versão. A publicação pode demorar alguns minutos.</p></section>';
+  return '<section class="panel" style="margin-bottom:18px"><div class="sectiontitle"><div><h2>Ligação ao GitHub</h2><p class="muted" style="margin:5px 0">Liga o teu repositório para editar resultados de '+esc(league().name)+'.</p></div><span class="pill pending">Desligado</span></div>'+(savedConnection?'<div class="notice" style="margin-bottom:14px">Existe uma ligação memorizada neste dispositivo.'+(restoreError?' '+esc(restoreError):'')+'<div class="actions" style="justify-content:flex-start;margin-top:10px"><button data-act="retry-connection">Voltar a ligar</button><button data-act="disconnect" class="quiet">Esquecer token</button></div></div>':'')+'<form id="connectform" class="editform" autocomplete="off"><div class="formfields"><label>Utilizador GitHub<input name="owner" required placeholder="O teu utilizador" value="'+esc(savedConnection?.owner||hostedOwner)+'"></label><label>Repositório<input name="repo" required placeholder="premier-league-predictor" value="'+esc(savedConnection?.repo||hostedRepo||'premier-league-predictor')+'"></label></div><label class="fieldlabel">Personal Access Token<input name="token" type="password" autocomplete="off" required placeholder="github_pat_…" style="display:block;width:100%;margin-top:6px"></label><label style="display:flex;align-items:center;gap:10px;margin-top:10px;cursor:pointer"><input type="checkbox" name="remember" value="yes" '+(savedConnection?'checked':'')+' style="width:18px;height:18px;flex-shrink:0;accent-color:var(--mint)"> Memorizar token neste dispositivo</label><div class="actions" style="justify-content:flex-start"><button class="primary" type="submit">Ligar ao GitHub</button></div></form><p class="footer">Sem memorizar, o token fica apenas nesta sessão. Se ativares a opção, fica guardado no armazenamento local do navegador, sem encriptação, e será reutilizado automaticamente. Usa apenas num dispositivo pessoal, com um token fine-grained limitado a este repositório (Contents: Read and write). Nunca é gravado no JSON ou no GitHub.</p></section>';
 }
 async function loadRemote(c){
  const record=await readSeason(leagueConnection(c));validateData(record.data,base.matches);
@@ -131,7 +163,8 @@ document.addEventListener('click',async e=>{if(busy)return;const b=e.target.clos
   else if(a==='allgames'){go('admin');s.round='all';s.status='all';render()}
   else if(a==='export')download();
   else if(a==='import'){if(!connection){go('admin');toast('Liga-te ao GitHub antes de importar um backup.')}else $('#importfile')?.click()}
-  else if(a==='disconnect'){connection=null;render();toast('Ligação encerrada. Token removido da memória.')}
+  else if(a==='disconnect'){connection=null;const cleared=forgetConnection();render();toast(cleared?'Ligação encerrada. Token removido deste dispositivo.':'Ligação encerrada, mas não foi possível limpar o armazenamento local. Limpa os dados do site no navegador.')}
+  else if(a==='retry-connection'){await restoreConnection(b);toast(connection?'Ligação recuperada.':restoreError||'Não foi possível recuperar a ligação.')}
   else if(a==='sync'){safeAction(b,true);try{const remote=await loadRemote(connection);replaceData(remote.data);render();toast('Dados atuais do GitHub carregados.')}catch(err){toast(err.message)}finally{safeAction(b,false)}}
   
   else if(a==='more'){s.historyLimit+=50;render()}
@@ -159,7 +192,12 @@ document.addEventListener('submit',async e=>{
   if(e.target.id==='connectform'){
     e.preventDefault();if(busy)return;const f=new FormData(e.target),button=e.target.querySelector('button[type="submit"]');
     safeAction(button,true);
-    try{const c=githubConfig(f.get('owner'),f.get('repo'),f.get('token'));const r=await loadRemote(c);connection=c;replaceData(r.data);render();toast('Ligado ao GitHub. Dados atualizados.')}
+    try{
+      const c=githubConfig(f.get('owner'),f.get('repo'),f.get('token'));const r=await loadRemote(c);
+      connection=c;replaceData(r.data);restoreError='';
+      const remember=f.get('remember')==='yes',stored=remember?saveConnection(c):forgetConnection();
+      render();toast(remember?(stored?'Ligado ao GitHub. Token memorizado neste dispositivo.':'Ligado nesta sessão, mas o navegador não permitiu guardar o token.'):(stored?'Ligado ao GitHub. Dados atualizados.':'Ligado, mas não foi possível remover o token anterior do armazenamento.'))
+    }
     catch(err){toast(err.message)}finally{safeAction(button,false)}
     return;
   }
@@ -177,4 +215,4 @@ document.addEventListener('submit',async e=>{
     replaceData(next);closeModal();render();toast('Resultado guardado no GitHub. Publicação pendente.');
   }catch(err){toast(err.message)}finally{safeAction(btn,false)}
 });
-(async()=>{try{base=await loadPublished(leagueId);data=structuredClone(base);refresh();s.round=nextRound();render()}catch(e){root.innerHTML='<div class="empty">Não foi possível carregar a base de dados. '+esc(e.message)+'</div>'}})();
+(async()=>{try{base=await loadPublished(leagueId);data=structuredClone(base);refresh();s.round=nextRound();savedConnection=readSavedConnection();render();if(savedConnection)await restoreConnection()}catch(e){root.innerHTML='<div class="empty">Não foi possível carregar a base de dados. '+esc(e.message)+'</div>'}})();
