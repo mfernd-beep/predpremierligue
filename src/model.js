@@ -144,12 +144,15 @@ export function scoreBenchmark(matches,{legacy=false}={}){
  return {n,hits,top3,outcomeHits,marketHits,marketN,logLoss:n?logLoss/n:null};
 }
 export function metrics(rows){const n=rows.length,hits=rows.filter(r=>r.hit).length;return {n,hits,rate:n?hits/n:null,brier:n?rows.reduce((s,r)=>s+(r.p-(r.hit?1:0))**2,0)/n:null,average:n?avg(rows,r=>r.p):null}}
-// The snapshot contains only the top pick of each market from the data loaded
-// immediately before the final result is registered (not a proof of pre-kickoff publication).
+// The snapshot is captured from the data loaded immediately before the final
+// result is registered (not proof of pre-kickoff publication). The optional
+// exactScores extension keeps version 1 snapshots backward-compatible.
 const SNAPSHOT_CHOICES={ '1X2':['1','X','2'],double:['1X','X2','12'],goals0:['over','under'],goals1:['over','under'],goals2:['over','under'],btts:['yes','no'],score:null,first:['home','away','none'] };
 export function capturePrediction(match,all,capturedAt=new Date().toISOString()){
  const p=predict(match,all);if(!p)return null;
- return {version:1,model:MODEL_VERSION,capturedAt,matchDate:match.date,picks:p.markets.map(m=>({market:m.key,choice:m.options[0].key,p:m.options[0].p}))};
+ const score=s=>({choice:s.h+':'+s.a,p:s.p});
+ return {version:1,model:MODEL_VERSION,capturedAt,matchDate:match.date,picks:p.markets.map(m=>({market:m.key,choice:m.options[0].key,p:m.options[0].p})),exactScores:{top3:p.scores.slice(0,3).map(score),aligned:score(p.alignedScore)}};
+
 }
 export function attachPrediction(previous,update,all,capturedAt){
  if(!isDone(update))return previous.predictionSnapshot?{...update,predictionSnapshot:null}:update;
@@ -160,11 +163,33 @@ export function attachPrediction(previous,update,all,capturedAt){
 export function validPredictionSnapshot(s){
  if(!s||s.version!==1||typeof s.capturedAt!=='string'||!Number.isFinite(Date.parse(s.capturedAt))||typeof s.matchDate!=='string'||!/^202[67]-\d\d-\d\d$/.test(s.matchDate)||!Number.isFinite(Date.parse(s.matchDate))||!Array.isArray(s.picks)||s.picks.length!==Object.keys(SNAPSHOT_CHOICES).length)return false;
  const seen=new Set();
- return s.picks.every(p=>{
+ const picksValid=s.picks.every(p=>{
    if(!p||!Object.hasOwn(SNAPSHOT_CHOICES,p.market)||seen.has(p.market)||typeof p.choice!=='string'||!Number.isFinite(p.p)||p.p<0||p.p>1)return false;
    seen.add(p.market);const allowed=SNAPSHOT_CHOICES[p.market];
    return allowed?allowed.includes(p.choice):/^\d{1,2}:\d{1,2}$/.test(p.choice);
  });
+ if(!picksValid)return false;
+ // Old snapshots have no exact-score alternatives. Never fabricate them or
+ // silently count their missing outcomes as losses.
+ if(!Object.hasOwn(s,'exactScores'))return true;
+ const extra=s.exactScores,validScore=x=>x&&typeof x.choice==='string'&&/^\d{1,2}:\d{1,2}$/.test(x.choice)&&Number.isFinite(x.p)&&x.p>=0&&x.p<=1;
+ if(!extra||!Array.isArray(extra.top3)||extra.top3.length!==3||!extra.top3.every(validScore)||!validScore(extra.aligned))return false;
+ const top=extra.top3,aligned=extra.aligned,main=s.picks.find(p=>p.market==='score'),outcome=s.picks.find(p=>p.market==='1X2').choice;
+ const same=(a,b)=>a.choice===b.choice&&Math.abs(a.p-b.p)<1e-12;
+ const scoreOutcome=x=>{const [h,a]=x.choice.split(':').map(Number);return h>a?'1':h<a?'2':'X'};
+ if(new Set(top.map(x=>x.choice)).size!==3||!same(top[0],main)||top.some((x,i)=>i>0&&x.p>top[i-1].p+1e-12)||top.reduce((n,x)=>n+x.p,0)>1+1e-12)return false;
+ if(scoreOutcome(aligned)!==outcome||aligned.p>main.p+1e-12)return false;
+ const bestAlignedInTop=top.find(x=>scoreOutcome(x)===outcome);
+ return bestAlignedInTop?same(bestAlignedInTop,aligned):aligned.p<=top[2].p+1e-12;
+}
+// Three independent exact-score indicators. Each is one observation per game;
+// unavailable alternatives are null, not an incorrect prediction.
+export function evaluateExactScores(match,snapshot){
+ if(!isDone(match)||!validPredictionSnapshot(snapshot))return {principal:null,top3:null,aligned:null};
+ const evaluate=choices=>({choices,hit:choices.some(x=>correct(match,'score',x.choice)),p:choices.reduce((n,x)=>n+x.p,0)});
+ const principal=evaluate([snapshot.picks.find(p=>p.market==='score')]);
+ const extra=snapshot.exactScores;
+ return {principal,top3:extra?evaluate(extra.top3):null,aligned:extra?evaluate([extra.aligned]):null};
 }
 export function evaluatePrediction(match,all){
  if(!isDone(match))return {mode:'unavailable',rows:[]};

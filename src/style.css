@@ -66,3 +66,32 @@
  .exact-result-number{text-align:left}
  .exact-result-status{justify-items:end}
 }
+
+/* Three independent exact-score methods, with compact mobile comparisons. */
+.exact-method-row{display:block}
+.exact-game-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;margin-bottom:10px}
+.exact-game-header .exact-result-game{flex:1;min-width:130px}
+.exact-game-final{display:flex;align-items:center;gap:7px;white-space:nowrap}
+.exact-game-final strong{font-size:21px;font-variant-numeric:tabular-nums}
+.exact-method-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.exact-method-cell{background:#101a1a;border:1px solid var(--line);border-radius:8px;padding:9px;min-width:0;display:grid;align-content:start;gap:6px}
+.exact-method-cell>small{font-size:11px;min-height:15px;overflow-wrap:anywhere}
+.exact-method-cell>b{font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+.exact-method-picks{display:grid;gap:2px;min-width:0}
+.exact-method-picks>div{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.exact-method-picks strong{font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.exact-method-picks span{font-size:11px;color:var(--muted)}
+.exact-method-picks .exact-choice-hit strong{color:var(--mint)}
+.exact-match-methods{display:grid;gap:4px;margin-top:12px}
+.exact-match-methods .exact-match-badge{margin:0}
+@media(max-width:600px){
+ .exact-game-header{gap:7px}
+ .exact-method-grid{gap:5px}
+ .exact-method-cell{padding:7px 5px}
+ .exact-method-cell>small{min-height:29px;font-size:10px}
+ .exact-method-picks>div{gap:3px}
+ .exact-method-picks strong{font-size:15px}
+ .exact-method-picks span{font-size:10px}
+ .exact-method-cell>b{font-size:11px}
+ .exact-result-stats small{font-size:10px}
+}
