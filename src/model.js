@@ -33,7 +33,41 @@ export function elo(matches){
   return r;
 }
 function poisson(l,n=18){let p=[Math.exp(-l)];for(let i=1;i<=n;i++)p.push(p[i-1]*l/i);const s=p.reduce((a,b)=>a+b,0);return p.map(x=>x/s)}
-export function predict(match,all){
+// Original index (0–100), built from results of this season only.
+// 30% form, 20% attack, 20% defence, 20% venue form, 10% Elo.
+// Recency weights: the newest game is 1.0; each older game is multiplied by 0.92.
+export const MODEL_VERSION='momentum-v2';
+const MOMENTUM_WEIGHT=.35;
+function summarizeForm(games){
+ return {games:games.length,w:games.filter(x=>x.r==='V').length,d:games.filter(x=>x.r==='E').length,l:games.filter(x=>x.r==='D').length,gf:games.reduce((n,x)=>n+x.g,0),ga:games.reduce((n,x)=>n+x.a,0)};
+}
+function momentumProfile(team,past,ratings,lh,la,venue){
+ const f=form(team,past,15);
+ let w=0,g=0,c=0,pp=0,vw=0,vg=0,vc=0,vp=0;
+ f.forEach((x,i)=>{
+   const weight=.92**(f.length-1-i),home=x.match.home===team,other=home?x.match.away:x.match.home;
+   // Opponent rating as known on the forecast date, not from later matches.
+   const opp=clamp(Math.exp(((ratings[other]??1500)-1500)/1800),.85,1.18);
+   const gf=x.g/(home?lh:la)*opp,ga=x.a/(home?la:lh)/opp,points=x.r==='V'?3:x.r==='E'?1:0;
+   w+=weight;g+=gf*weight;c+=ga*weight;pp+=points*weight;
+   if(home===venue){vw+=weight;vg+=gf*weight;vc+=ga*weight;vp+=points*weight}
+ });
+ // Four equivalent games shrink the goal ratios towards the league average.
+ const attack=(g+4)/(w+4),defence=(c+4)/(w+4);
+ const venueAttack=(vg+4*attack)/(vw+4),venueDefence=(vc+4*defence)/(vw+4);
+ const formScore=(pp+4*1.35)/(w+4)/3,venueForm=(vp+4*formScore*3)/(vw+4)/3;
+ const rating=ratings[team]??1500,eloScore=1/(1+10**((1500-rating)/400));
+ const components={form:100*formScore,attack:100*clamp(attack/2,0,1),defence:100*clamp(1/(2*defence),0,1),venue:100*venueForm,elo:100*eloScore};
+ const index=.30*components.form+.20*components.attack+.20*components.defence+.20*components.venue+.10*components.elo;
+ return {index,components,rating,recent:summarizeForm(f),venue:summarizeForm(f.filter(x=>(x.match.home===team)===venue)),last:f.slice(-5).map(x=>x.r),attack:Math.sqrt(attack*venueAttack),defence:Math.sqrt(defence*venueDefence)};
+}
+function momentumRates(match,past,ratings,lh,la){
+ const home=momentumProfile(match.home,past,ratings,lh,la,true),away=momentumProfile(match.away,past,ratings,lh,la,false);
+ const adjustment=clamp(Math.exp((home.index-away.index)/170),.85,1.18);
+ return {home,away,h:clamp(lh*Math.pow(home.attack*away.defence,.7)*adjustment,.15,4.5),a:clamp(la*Math.pow(away.attack*home.defence,.7)/adjustment,.15,4.5)};
+}
+
+export function predict(match,all,{legacy=false}={}){
   // Strict date cutoff: never uses the match itself, same-day or future results.
   const past=all.filter(m=>isDone(m)&&m.date<match.date).sort(byDate);
   const recentH=form(match.home,past,6),recentA=form(match.away,past,6);
@@ -48,15 +82,24 @@ export function predict(match,all){
   const recA=(avg(recentA,x=>x.g)+general)/(avg(recentA,x=>x.a)+general);
   const ratings=elo(past),eh=ratings[match.home]??1500,ea=ratings[match.away]??1500;
   const adjustment=clamp(Math.exp((eh-ea)/1400)*Math.pow(recH/recA,.09),.78,1.28);
-  const h=clamp(lh*Math.sqrt(hAtt*aDef)*adjustment,.15,4.5);
-  const a=clamp(la*Math.sqrt(aAtt*hDef)/adjustment,.15,4.5);
-  const hp=poisson(h),ap=poisson(a),scores=[];let win=0,draw=0,loss=0,btts=0,overs=[0,0,0];
+  const baseH=clamp(lh*Math.sqrt(hAtt*aDef)*adjustment,.15,4.5);
+  const baseA=clamp(la*Math.sqrt(aAtt*hDef)/adjustment,.15,4.5);
+  const momentum=legacy?null:momentumRates(match,past,ratings,lh,la),w=legacy?0:MOMENTUM_WEIGHT;
+  const h=(1-w)*baseH+w*(momentum?.h??baseH),a=(1-w)*baseA+w*(momentum?.a??baseA);
+  // Blend two complete score distributions, not separately invented market probabilities.
+  const hp=poisson(baseH),ap=poisson(baseA),mh=momentum?poisson(momentum.h):hp,ma=momentum?poisson(momentum.a):ap;
+  const scores=[];let win=0,draw=0,loss=0,btts=0,overs=[0,0,0];
   for(let i=0;i<hp.length;i++)for(let j=0;j<ap.length;j++){
-    const p=hp[i]*ap[j];scores.push({h:i,a:j,p});if(i>j)win+=p;else if(i===j)draw+=p;else loss+=p;
+    const p=(1-w)*hp[i]*ap[j]+w*mh[i]*ma[j];scores.push({h:i,a:j,p});if(i>j)win+=p;else if(i===j)draw+=p;else loss+=p;
     if(i>0&&j>0)btts+=p;[1.5,2.5,3.5].forEach((l,k)=>{if(i+j>l)overs[k]+=p});
   }
   scores.sort((a,b)=>b.p-a.p);
-  const noGoal=Math.exp(-h-a),fh=(1-noGoal)*h/(h+a),fa=(1-noGoal)*a/(h+a);
+  const p0base=hp[0]*ap[0],p0mom=mh[0]*ma[0],noGoal=(1-w)*p0base+w*p0mom;
+  const ownFirst=(x,y,p0)=>(1-p0)*x/(x+y);
+  const fh=(1-w)*ownFirst(baseH,baseA,p0base)+w*ownFirst(momentum?.h??baseH,momentum?.a??baseA,p0mom);
+  const fa=1-noGoal-fh;
+  const bestOutcome=[['1',win],['X',draw],['2',loss]].sort((x,y)=>y[1]-x[1])[0][0];
+  const alignedScore=scores.find(s=> (s.h>s.a?'1':s.h<s.a?'2':'X')===bestOutcome);
   const markets=[
     {key:'1X2',label:'Resultado final',options:[['1',match.home,win],['X','Empate',draw],['2',match.away,loss]]},
     {key:'double',label:'Dupla possibilidade',options:[['1X','1X · Casa ou empate',win+draw],['X2','X2 · Empate ou fora',draw+loss],['12','12 · Casa ou fora',win+loss]]},
@@ -65,7 +108,7 @@ export function predict(match,all){
     {key:'score',label:'Resultado exato',options:scores.slice(0,5).map(s=>[s.h+':'+s.a,s.h+' – '+s.a,s.p])},
     {key:'first',label:'Primeiro golo',options:[['home',match.home,fh],['away',match.away,fa],['none','Sem golos',noGoal]]}
   ].map(m=>({...m,options:m.options.map(([key,label,p])=>({key,label,p:clamp(p,0,1)})).sort((a,b)=>b.p-a.p)}));
-  return {h,a,eh,ea,n:past.length,markets,top:scores[0],probs:[win,draw,loss]};
+  return {h,a,eh,ea,n:past.length,markets,top:scores[0],probs:[win,draw,loss],scores,alignedScore,bestOutcome,momentum,model:legacy?'poisson-v1':MODEL_VERSION};
 }
 export function correct(m,key,option){
   if(!isDone(m))return null;
@@ -86,13 +129,27 @@ export function backtest(matches){
     }
   }return rows;
 }
+// Chronological model comparison, kept apart from actually stored predictions.
+export function scoreBenchmark(matches,{legacy=false}={}){
+ let n=0,hits=0,top3=0,outcomeHits=0,marketHits=0,marketN=0,logLoss=0;
+ for(const m of matches.filter(isDone)){
+   const p=predict(m,matches,{legacy});if(!p)continue;
+   n++;
+   const rank=p.scores.findIndex(s=>s.h===m.hg&&s.a===m.ag);
+   hits+=Number(rank===0);top3+=Number(rank>=0&&rank<3);
+   logLoss-=Math.log(Math.max(1e-15,p.scores[rank]?.p??0));
+   outcomeHits+=Number(correct(m,'1X2',p.markets[0].options[0].key));
+   for(const market of p.markets){const hit=correct(m,market.key,market.options[0].key);if(hit!==null){marketN++;marketHits+=Number(hit)}}
+ }
+ return {n,hits,top3,outcomeHits,marketHits,marketN,logLoss:n?logLoss/n:null};
+}
 export function metrics(rows){const n=rows.length,hits=rows.filter(r=>r.hit).length;return {n,hits,rate:n?hits/n:null,brier:n?rows.reduce((s,r)=>s+(r.p-(r.hit?1:0))**2,0)/n:null,average:n?avg(rows,r=>r.p):null}}
 // The snapshot contains only the top pick of each market from the data loaded
 // immediately before the final result is registered (not a proof of pre-kickoff publication).
 const SNAPSHOT_CHOICES={ '1X2':['1','X','2'],double:['1X','X2','12'],goals0:['over','under'],goals1:['over','under'],goals2:['over','under'],btts:['yes','no'],score:null,first:['home','away','none'] };
 export function capturePrediction(match,all,capturedAt=new Date().toISOString()){
  const p=predict(match,all);if(!p)return null;
- return {version:1,capturedAt,matchDate:match.date,picks:p.markets.map(m=>({market:m.key,choice:m.options[0].key,p:m.options[0].p}))};
+ return {version:1,model:MODEL_VERSION,capturedAt,matchDate:match.date,picks:p.markets.map(m=>({market:m.key,choice:m.options[0].key,p:m.options[0].p}))};
 }
 export function attachPrediction(previous,update,all,capturedAt){
  if(!isDone(update))return previous.predictionSnapshot?{...update,predictionSnapshot:null}:update;
