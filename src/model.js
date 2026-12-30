@@ -36,7 +36,9 @@ function poisson(l,n=18){let p=[Math.exp(-l)];for(let i=1;i<=n;i++)p.push(p[i-1]
 // Original index (0–100), built from results of this season only.
 // 30% form, 20% attack, 20% defence, 20% venue form, 10% Elo.
 // Recency weights: the newest game is 1.0; each older game is multiplied by 0.92.
-export const MODEL_VERSION='momentum-v2';
+export const PREVIOUS_MODEL_VERSION='momentum-v2';
+export const MODEL_VERSION='context-v3';
+export const modelLabel=version=>version===MODEL_VERSION?'Modelo V3':version===PREVIOUS_MODEL_VERSION?'Modelo V2':'Modelo anterior';
 const MOMENTUM_WEIGHT=.35;
 function summarizeForm(games){
  return {games:games.length,w:games.filter(x=>x.r==='V').length,d:games.filter(x=>x.r==='E').length,l:games.filter(x=>x.r==='D').length,gf:games.reduce((n,x)=>n+x.g,0),ga:games.reduce((n,x)=>n+x.a,0)};
@@ -67,7 +69,72 @@ function momentumRates(match,past,ratings,lh,la){
  return {home,away,h:clamp(lh*Math.pow(home.attack*away.defence,.7)*adjustment,.15,4.5),a:clamp(la*Math.pow(away.attack*home.defence,.7)/adjustment,.15,4.5)};
 }
 
-export function predict(match,all,{legacy=false}={}){
+// V3 calibrates the joint score distribution, not the markets separately.
+// It preserves at least 90% of V2 and uses only completed matches before the
+// target date. Recent score patterns carry more weight at the relevant venue.
+const V3_MAX_WEIGHT=.10;
+const pattern=(h,a)=>[h===0?'H0':a===0?'A0':'B',h>a?'H':h===a?'D':'A'].join(':');
+const tempo=(h,a)=>[Math.min(h+a,4),h===0?'H0':a===0?'A0':'B'].join(':');
+function trendProfile(team,past,home){
+ const games=form(team,past,15);
+ const totals=games.map(x=>x.g+x.a),mean=avg(totals,x=>x);
+ return {
+  games:games.length,venueGames:games.filter(x=>(x.match.home===team)===home).length,
+  scored:games.filter(x=>x.g>0).length,
+  clean:games.filter(x=>x.a===0).length,btts:games.filter(x=>x.g>0&&x.a>0).length,
+  over25:games.filter(x=>x.g+x.a>2).length,
+  totalSD:Math.sqrt(avg(totals,x=>(x-mean)**2)),
+  points:games.reduce((n,x)=>n+(x.r==='V'?3:x.r==='E'?1:0),0)
+ };
+}
+function contextProfile(match,past){
+ const home=trendProfile(match.home,past,true),away=trendProfile(match.away,past,false);
+ const h2h=past.filter(x=>(x.home===match.home&&x.away===match.away)||(x.home===match.away&&x.away===match.home)).map(x=>({
+   date:x.date,home:x.home,away:x.away,hg:x.hg,ag:x.ag,
+   orientedHome:x.home===match.home?x.hg:x.ag,orientedAway:x.home===match.home?x.ag:x.hg
+ }));
+ const n=Math.min(home.games,away.games),venueN=Math.min(home.venueGames,away.venueGames);
+ const coverage=n>=10&&venueN>=4?'Ampla':n>=6&&venueN>=2?'Razoável':'Reduzida';
+ const weight=V3_MAX_WEIGHT*Math.min(1,n/6);
+ // A single H2H match is weak evidence: at most 10% of the calibration
+ // component, therefore at most one percentage point of the full forecast.
+ const h2hWeight=Math.min(.10,h2h.length/(h2h.length+15));
+ return {home,away,h2h,coverage,weight,h2hWeight,leagueGames:past.length};
+}
+function calibrationBins(match,past,context,group){
+ const bins=new Map();
+ function add(list,weight){
+  const n=list.reduce((sum,x)=>sum+x.w,0);
+  if(!n||!weight)return;
+  for(const x of list){const k=group(x.h,x.a);bins.set(k,(bins.get(k)||0)+weight*x.w/n)}
+ }
+ const league=past.map(x=>({h:x.hg,a:x.ag,w:1}));
+ const h=form(match.home,past,15).slice().reverse().map((x,i)=>({h:x.g,a:x.a,w:.94**i*(x.match.home===match.home?1:.4)}));
+ const a=form(match.away,past,15).slice().reverse().map((x,i)=>({h:x.a,a:x.g,w:.94**i*(x.match.away===match.away?1:.4)}));
+ const prior=1-context.h2hWeight;
+ add(league,.70*prior);add(h,.15*prior);add(a,.15*prior);
+ add(context.h2h.map(x=>({h:x.orientedHome,a:x.orientedAway,w:1})),context.h2hWeight);
+ return bins;
+}
+function applyContextCalibration(scores,match,past,context){
+ // Allocate each empirical group's probability among its scores in the
+ // original V2 proportions. This avoids assigning all H2H weight to one score.
+ const groups=[{key:pattern,w:.85},{key:tempo,w:.15}].map(g=>{
+   const empirical=calibrationBins(match,past,context,g.key),base=new Map();
+   for(const s of scores){const k=g.key(s.h,s.a);base.set(k,(base.get(k)||0)+s.p)}
+   return {...g,empirical,base};
+ });
+ let firstHome=0;
+ for(const s of scores){
+   let calibrated=0;
+   for(const g of groups){const k=g.key(s.h,s.a);calibrated+=g.w*s.p*(g.empirical.get(k)||0)/(g.base.get(k)||1)}
+   if(s.h+s.a>0)firstHome+=calibrated*s.h/(s.h+s.a);
+   s.p=(1-context.weight)*s.p+context.weight*calibrated;
+ }
+ return firstHome;
+}
+
+export function predict(match,all,{legacy=false,version=MODEL_VERSION}={}){
   // Strict date cutoff: never uses the match itself, same-day or future results.
   const past=all.filter(m=>isDone(m)&&m.date<match.date).sort(byDate);
   const recentH=form(match.home,past,6),recentA=form(match.away,past,6);
@@ -85,18 +152,31 @@ export function predict(match,all,{legacy=false}={}){
   const baseH=clamp(lh*Math.sqrt(hAtt*aDef)*adjustment,.15,4.5);
   const baseA=clamp(la*Math.sqrt(aAtt*hDef)/adjustment,.15,4.5);
   const momentum=legacy?null:momentumRates(match,past,ratings,lh,la),w=legacy?0:MOMENTUM_WEIGHT;
-  const h=(1-w)*baseH+w*(momentum?.h??baseH),a=(1-w)*baseA+w*(momentum?.a??baseA);
+  let h=(1-w)*baseH+w*(momentum?.h??baseH),a=(1-w)*baseA+w*(momentum?.a??baseA);
   // Blend two complete score distributions, not separately invented market probabilities.
   const hp=poisson(baseH),ap=poisson(baseA),mh=momentum?poisson(momentum.h):hp,ma=momentum?poisson(momentum.a):ap;
-  const scores=[];let win=0,draw=0,loss=0,btts=0,overs=[0,0,0];
+  const scores=[];
   for(let i=0;i<hp.length;i++)for(let j=0;j<ap.length;j++){
-    const p=(1-w)*hp[i]*ap[j]+w*mh[i]*ma[j];scores.push({h:i,a:j,p});if(i>j)win+=p;else if(i===j)draw+=p;else loss+=p;
-    if(i>0&&j>0)btts+=p;[1.5,2.5,3.5].forEach((l,k)=>{if(i+j>l)overs[k]+=p});
+    const p=(1-w)*hp[i]*ap[j]+w*mh[i]*ma[j];scores.push({h:i,a:j,p});
+  }
+  const p0base=hp[0]*ap[0],p0mom=mh[0]*ma[0];
+  const ownFirst=(x,y,p0)=>(1-p0)*x/(x+y);
+  let fh=(1-w)*ownFirst(baseH,baseA,p0base)+w*ownFirst(momentum?.h??baseH,momentum?.a??baseA,p0mom);
+  const model=legacy?'poisson-v1':version===PREVIOUS_MODEL_VERSION?PREVIOUS_MODEL_VERSION:MODEL_VERSION;
+  const context=model===MODEL_VERSION?contextProfile(match,past):null;
+  if(context){
+    const firstCalibration=applyContextCalibration(scores,match,past,context);
+    fh=(1-context.weight)*fh+context.weight*firstCalibration;
+    h=scores.reduce((n,s)=>n+s.h*s.p,0);a=scores.reduce((n,s)=>n+s.a*s.p,0);
+  }
+  let win=0,draw=0,loss=0,btts=0,overs=[0,0,0],noGoal=0;
+  for(const s of scores){
+    const {h:i,a:j,p}=s;if(i>j)win+=p;else if(i===j)draw+=p;else loss+=p;
+    if(i>0&&j>0)btts+=p;
+    if(i===0&&j===0)noGoal=p;
+    [1.5,2.5,3.5].forEach((l,k)=>{if(i+j>l)overs[k]+=p});
   }
   scores.sort((a,b)=>b.p-a.p);
-  const p0base=hp[0]*ap[0],p0mom=mh[0]*ma[0],noGoal=(1-w)*p0base+w*p0mom;
-  const ownFirst=(x,y,p0)=>(1-p0)*x/(x+y);
-  const fh=(1-w)*ownFirst(baseH,baseA,p0base)+w*ownFirst(momentum?.h??baseH,momentum?.a??baseA,p0mom);
   const fa=1-noGoal-fh;
   const bestOutcome=[['1',win],['X',draw],['2',loss]].sort((x,y)=>y[1]-x[1])[0][0];
   const alignedScore=scores.find(s=> (s.h>s.a?'1':s.h<s.a?'2':'X')===bestOutcome);
@@ -108,7 +188,7 @@ export function predict(match,all,{legacy=false}={}){
     {key:'score',label:'Resultado exato',options:scores.slice(0,2).map(s=>[s.h+':'+s.a,s.h+' – '+s.a,s.p])},
     {key:'first',label:'Primeiro golo',options:[['home',match.home,fh],['away',match.away,fa],['none','Sem golos',noGoal]]}
   ].map(m=>({...m,options:m.options.map(([key,label,p])=>({key,label,p:clamp(p,0,1)})).sort((a,b)=>b.p-a.p)}));
-  return {h,a,eh,ea,n:past.length,markets,top:scores[0],probs:[win,draw,loss],scores,alignedScore,bestOutcome,momentum,model:legacy?'poisson-v1':MODEL_VERSION};
+  return {h,a,eh,ea,n:past.length,markets,top:scores[0],probs:[win,draw,loss],scores,alignedScore,bestOutcome,momentum,context,model};
 }
 export function correct(m,key,option){
   if(!isDone(m))return null;
@@ -130,18 +210,18 @@ export function backtest(matches){
   }return rows;
 }
 // Chronological model comparison, kept apart from actually stored predictions.
-export function scoreBenchmark(matches,{legacy=false}={}){
- let n=0,hits=0,top2=0,top3=0,outcomeHits=0,marketHits=0,marketN=0,logLoss=0;
- for(const m of matches.filter(isDone)){
-   const p=predict(m,matches,{legacy});if(!p)continue;
+export function scoreBenchmark(matches,{legacy=false,version=MODEL_VERSION,fromDate=null,toDate=null}={}){
+ let n=0,hits=0,top2=0,top3=0,alignedHits=0,outcomeHits=0,marketHits=0,marketN=0,logLoss=0;
+ for(const m of matches.filter(m=>isDone(m)&&(!fromDate||m.date>=fromDate)&&(!toDate||m.date<toDate))){
+   const p=predict(m,matches,{legacy,version});if(!p)continue;
    n++;
    const rank=p.scores.findIndex(s=>s.h===m.hg&&s.a===m.ag);
-   hits+=Number(rank===0);top2+=Number(rank>=0&&rank<2);top3+=Number(rank>=0&&rank<3);
+   hits+=Number(rank===0);top2+=Number(rank>=0&&rank<2);top3+=Number(rank>=0&&rank<3);alignedHits+=Number(p.alignedScore.h===m.hg&&p.alignedScore.a===m.ag);
    logLoss-=Math.log(Math.max(1e-15,p.scores[rank]?.p??0));
    outcomeHits+=Number(correct(m,'1X2',p.markets[0].options[0].key));
    for(const market of p.markets){const hit=correct(m,market.key,market.options[0].key);if(hit!==null){marketN++;marketHits+=Number(hit)}}
  }
- return {n,hits,top2,top3,outcomeHits,marketHits,marketN,logLoss:n?logLoss/n:null};
+ return {n,hits,top2,top3,alignedHits,outcomeHits,marketHits,marketN,logLoss:n?logLoss/n:null};
 }
 export function metrics(rows){const n=rows.length,hits=rows.filter(r=>r.hit).length;return {n,hits,rate:n?hits/n:null,brier:n?rows.reduce((s,r)=>s+(r.p-(r.hit?1:0))**2,0)/n:null,average:n?avg(rows,r=>r.p):null}}
 // The snapshot is captured from the data loaded immediately before the final

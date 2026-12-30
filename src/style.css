@@ -100,3 +100,33 @@
 .score-aligned-label{color:var(--mint2);font-weight:600;line-height:1.35}
 .score-aligned-detail{font-size:13px;margin:12px 0;color:var(--muted)}
 .score-aligned-detail summary{cursor:pointer;padding:8px 0}
+
+/* V3 verdict and observed trends: original, compact dark layout. */
+.verdict-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.verdict-item{min-width:0;background:#101a1a;border:1px solid var(--line);border-radius:11px;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.verdict-item small,.verdict-coverage small{display:block;color:var(--muted);font-size:11px;margin-bottom:4px}
+.verdict-item strong{display:block;font-size:14px;overflow-wrap:anywhere;line-height:1.35}
+.verdict-item b{font-size:20px;font-variant-numeric:tabular-nums}
+.verdict-item .probbar{grid-column:1/-1}
+.verdict-coverage{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.verdict-coverage>div{flex:0 0 auto;min-width:92px}
+.verdict-coverage strong{font-size:18px;color:var(--mint2)}
+.verdict-coverage p{font-size:12px;line-height:1.45;margin:0}
+.context-grid{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(2,minmax(0,1fr));gap:0;align-items:stretch;font-size:12px;background:#101a1a;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.context-grid>div,.context-grid>strong{padding:10px 8px;min-width:0;border-bottom:1px solid var(--line);overflow-wrap:anywhere;line-height:1.35}
+.context-grid>strong,.context-value{text-align:center}
+.context-value{font-variant-numeric:tabular-nums;font-weight:650}
+.context-grid> :nth-last-child(-n+3){border-bottom:0}
+.context-h2h{margin-top:15px;border-top:1px solid var(--line);padding-top:13px}
+.context-h2h-row{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#101a1a;border:1px solid var(--line);border-radius:9px;padding:10px;margin-bottom:6px}
+.context-h2h-row small{display:block;color:var(--muted);font-size:11px;margin-bottom:4px}
+.context-h2h-row strong{font-size:13px}
+.context-h2h-row b{font-size:18px;white-space:nowrap}
+@media(max-width:480px){
+ .verdict-grid{grid-template-columns:1fr}
+ .verdict-item{padding:10px}
+ .verdict-item b{font-size:20px}
+ .verdict-coverage{align-items:flex-start}
+ .context-grid{font-size:11px}
+ .context-grid>div,.context-grid>strong{padding:9px 5px}
+}
