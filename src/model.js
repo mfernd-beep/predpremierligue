@@ -105,7 +105,7 @@ export function predict(match,all,{legacy=false}={}){
     {key:'double',label:'Dupla possibilidade',options:[['1X','1X · Casa ou empate',win+draw],['X2','X2 · Empate ou fora',draw+loss],['12','12 · Casa ou fora',win+loss]]},
     ...overs.map((p,i)=>({key:'goals'+i,label:'Total de golos '+[1.5,2.5,3.5][i].toLocaleString('pt-PT'),options:[['over','Mais de '+[1.5,2.5,3.5][i].toLocaleString('pt-PT'),p],['under','Menos de '+[1.5,2.5,3.5][i].toLocaleString('pt-PT'),1-p]]})),
     {key:'btts',label:'Ambas marcam',options:[['yes','Sim',btts],['no','Não',1-btts]]},
-    {key:'score',label:'Resultado exato',options:scores.slice(0,5).map(s=>[s.h+':'+s.a,s.h+' – '+s.a,s.p])},
+    {key:'score',label:'Resultado exato',options:scores.slice(0,2).map(s=>[s.h+':'+s.a,s.h+' – '+s.a,s.p])},
     {key:'first',label:'Primeiro golo',options:[['home',match.home,fh],['away',match.away,fa],['none','Sem golos',noGoal]]}
   ].map(m=>({...m,options:m.options.map(([key,label,p])=>({key,label,p:clamp(p,0,1)})).sort((a,b)=>b.p-a.p)}));
   return {h,a,eh,ea,n:past.length,markets,top:scores[0],probs:[win,draw,loss],scores,alignedScore,bestOutcome,momentum,model:legacy?'poisson-v1':MODEL_VERSION};
@@ -131,22 +131,24 @@ export function backtest(matches){
 }
 // Chronological model comparison, kept apart from actually stored predictions.
 export function scoreBenchmark(matches,{legacy=false}={}){
- let n=0,hits=0,top3=0,outcomeHits=0,marketHits=0,marketN=0,logLoss=0;
+ let n=0,hits=0,top2=0,top3=0,outcomeHits=0,marketHits=0,marketN=0,logLoss=0;
  for(const m of matches.filter(isDone)){
    const p=predict(m,matches,{legacy});if(!p)continue;
    n++;
    const rank=p.scores.findIndex(s=>s.h===m.hg&&s.a===m.ag);
-   hits+=Number(rank===0);top3+=Number(rank>=0&&rank<3);
+   hits+=Number(rank===0);top2+=Number(rank>=0&&rank<2);top3+=Number(rank>=0&&rank<3);
    logLoss-=Math.log(Math.max(1e-15,p.scores[rank]?.p??0));
    outcomeHits+=Number(correct(m,'1X2',p.markets[0].options[0].key));
    for(const market of p.markets){const hit=correct(m,market.key,market.options[0].key);if(hit!==null){marketN++;marketHits+=Number(hit)}}
  }
- return {n,hits,top3,outcomeHits,marketHits,marketN,logLoss:n?logLoss/n:null};
+ return {n,hits,top2,top3,outcomeHits,marketHits,marketN,logLoss:n?logLoss/n:null};
 }
 export function metrics(rows){const n=rows.length,hits=rows.filter(r=>r.hit).length;return {n,hits,rate:n?hits/n:null,brier:n?rows.reduce((s,r)=>s+(r.p-(r.hit?1:0))**2,0)/n:null,average:n?avg(rows,r=>r.p):null}}
 // The snapshot is captured from the data loaded immediately before the final
 // result is registered (not proof of pre-kickoff publication). The optional
-// exactScores extension keeps version 1 snapshots backward-compatible.
+// exactScores extension keeps version 1 snapshots backward-compatible. Keep
+// the original 3 stored candidates as compatibility data; the displayed and
+// evaluated Top 2 uses only their first two, including for past snapshots.
 const SNAPSHOT_CHOICES={ '1X2':['1','X','2'],double:['1X','X2','12'],goals0:['over','under'],goals1:['over','under'],goals2:['over','under'],btts:['yes','no'],score:null,first:['home','away','none'] };
 export function capturePrediction(match,all,capturedAt=new Date().toISOString()){
  const p=predict(match,all);if(!p)return null;
@@ -185,11 +187,11 @@ export function validPredictionSnapshot(s){
 // Three independent exact-score indicators. Each is one observation per game;
 // unavailable alternatives are null, not an incorrect prediction.
 export function evaluateExactScores(match,snapshot){
- if(!isDone(match)||!validPredictionSnapshot(snapshot))return {principal:null,top3:null,aligned:null};
+ if(!isDone(match)||!validPredictionSnapshot(snapshot))return {principal:null,top2:null,top3:null,aligned:null};
  const evaluate=choices=>({choices,hit:choices.some(x=>correct(match,'score',x.choice)),p:choices.reduce((n,x)=>n+x.p,0)});
  const principal=evaluate([snapshot.picks.find(p=>p.market==='score')]);
  const extra=snapshot.exactScores;
- return {principal,top3:extra?evaluate(extra.top3):null,aligned:extra?evaluate([extra.aligned]):null};
+ return {principal,top2:extra?evaluate(extra.top3.slice(0,2)):null,top3:extra?evaluate(extra.top3):null,aligned:extra?evaluate([extra.aligned]):null};
 }
 export function evaluatePrediction(match,all){
  if(!isDone(match))return {mode:'unavailable',rows:[]};

@@ -28,7 +28,7 @@
 .momentum-factor .probbar{margin-top:4px}
 .momentum-factor-label{text-align:center}
 .momentum-factor-label small{display:block;color:var(--muted);font-size:11px}
-.score-rank{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.score-rank{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .score-pick{background:#101a1a;border:1px solid var(--line);border-radius:11px;padding:11px 6px;min-width:0;display:grid;gap:4px;text-align:center}
 .score-pick-first{border-color:var(--mint2)}
 .score-pick>span,.score-pick small{font-size:11px}
@@ -95,3 +95,8 @@
  .exact-method-cell>b{font-size:11px}
  .exact-result-stats small{font-size:10px}
 }
+
+/* Top 2: the aligned 1X2 indicator never adds a third ranking card. */
+.score-aligned-label{color:var(--mint2);font-weight:600;line-height:1.35}
+.score-aligned-detail{font-size:13px;margin:12px 0;color:var(--muted)}
+.score-aligned-detail summary{cursor:pointer;padding:8px 0}
