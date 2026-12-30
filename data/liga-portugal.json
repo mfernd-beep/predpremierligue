@@ -1932,11 +1932,79 @@
       "time": "20:15",
       "home": "Estoril Praia",
       "away": "FC Alverca",
-      "hg": null,
-      "ag": null,
-      "first": null,
-      "source": "Liga Portugal · comunicado 129",
-      "scheduleStatus": "scheduled"
+      "hg": 1,
+      "ag": 1,
+      "first": "home",
+      "source": "Registo manual",
+      "scheduleStatus": "played",
+      "predictionSnapshot": {
+        "version": 1,
+        "model": "momentum-v2",
+        "capturedAt": "2026-12-30T22:13:50.835Z",
+        "matchDate": "2026-12-30",
+        "picks": [
+          {
+            "market": "1X2",
+            "choice": "2",
+            "p": 0.4891445666396305
+          },
+          {
+            "market": "double",
+            "choice": "12",
+            "p": 0.7469127481565476
+          },
+          {
+            "market": "goals0",
+            "choice": "over",
+            "p": 0.7334491843023097
+          },
+          {
+            "market": "goals1",
+            "choice": "under",
+            "p": 0.5173443877676968
+          },
+          {
+            "market": "goals2",
+            "choice": "under",
+            "p": 0.7350603649086263
+          },
+          {
+            "market": "btts",
+            "choice": "yes",
+            "p": 0.5112745218647327
+          },
+          {
+            "market": "score",
+            "choice": "1:1",
+            "p": 0.12032649982155241
+          },
+          {
+            "market": "first",
+            "choice": "away",
+            "p": 0.5520967361620263
+          }
+        ],
+        "exactScores": {
+          "top3": [
+            {
+              "choice": "1:1",
+              "p": 0.12032649982155241
+            },
+            {
+              "choice": "0:1",
+              "p": 0.11482359600734918
+            },
+            {
+              "choice": "1:2",
+              "p": 0.0932952112601611
+            }
+          ],
+          "aligned": {
+            "choice": "0:1",
+            "p": 0.11482359600734918
+          }
+        }
+      }
     },
     {
       "id": "sporting-cp-santa-clara",
