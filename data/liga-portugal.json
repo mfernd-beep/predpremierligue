@@ -1812,11 +1812,58 @@
       "time": "18:45",
       "home": "Casa Pia AC",
       "away": "FC Famalicão",
-      "hg": null,
-      "ag": null,
-      "first": null,
-      "source": "Liga Portugal · comunicado 129",
-      "scheduleStatus": "scheduled"
+      "hg": 2,
+      "ag": 2,
+      "first": "away",
+      "source": "Registo manual em lote",
+      "scheduleStatus": "played",
+      "predictionSnapshot": {
+        "version": 1,
+        "capturedAt": "2026-12-30T01:04:25.772Z",
+        "matchDate": "2026-12-29",
+        "picks": [
+          {
+            "market": "1X2",
+            "choice": "2",
+            "p": 0.5674559381752199
+          },
+          {
+            "market": "double",
+            "choice": "X2",
+            "p": 0.7948772373305107
+          },
+          {
+            "market": "goals0",
+            "choice": "over",
+            "p": 0.7759015483782137
+          },
+          {
+            "market": "goals1",
+            "choice": "over",
+            "p": 0.5403901859185438
+          },
+          {
+            "market": "goals2",
+            "choice": "under",
+            "p": 0.6826817991377672
+          },
+          {
+            "market": "btts",
+            "choice": "yes",
+            "p": 0.5334440180932672
+          },
+          {
+            "market": "score",
+            "choice": "1:1",
+            "p": 0.10779357890296686
+          },
+          {
+            "market": "first",
+            "choice": "away",
+            "p": 0.6077786883102351
+          }
+        ]
+      }
     },
     {
       "id": "sl-benfica-sporting-cp",
@@ -1825,11 +1872,58 @@
       "time": "20:45",
       "home": "SL Benfica",
       "away": "Sporting CP",
-      "hg": null,
-      "ag": null,
-      "first": null,
-      "source": "Liga Portugal · comunicado 129",
-      "scheduleStatus": "scheduled"
+      "hg": 3,
+      "ag": 1,
+      "first": "away",
+      "source": "Registo manual em lote",
+      "scheduleStatus": "played",
+      "predictionSnapshot": {
+        "version": 1,
+        "capturedAt": "2026-12-30T01:04:25.775Z",
+        "matchDate": "2026-12-29",
+        "picks": [
+          {
+            "market": "1X2",
+            "choice": "1",
+            "p": 0.4166156516524997
+          },
+          {
+            "market": "double",
+            "choice": "12",
+            "p": 0.7541869684477571
+          },
+          {
+            "market": "goals0",
+            "choice": "over",
+            "p": 0.7882434254922442
+          },
+          {
+            "market": "goals1",
+            "choice": "over",
+            "p": 0.5581587101466392
+          },
+          {
+            "market": "goals2",
+            "choice": "under",
+            "p": 0.6656266444586985
+          },
+          {
+            "market": "btts",
+            "choice": "yes",
+            "p": 0.5872432256923725
+          },
+          {
+            "market": "score",
+            "choice": "1:1",
+            "p": 0.1146155562587786
+          },
+          {
+            "market": "first",
+            "choice": "home",
+            "p": 0.5017841477758292
+          }
+        ]
+      }
     },
     {
       "id": "estoril-praia-fc-alverca",
