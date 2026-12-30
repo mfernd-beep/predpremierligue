@@ -2636,11 +2636,79 @@
       "time": "20:15",
       "home": "Aston Villa",
       "away": "Liverpool",
-      "hg": null,
-      "ag": null,
-      "first": null,
+      "hg": 2,
+      "ag": 5,
+      "first": "home",
       "id": "aston-villa-liverpool",
-      "source": "Premier League / Open Matchday"
+      "source": "Registo manual em lote",
+      "predictionSnapshot": {
+        "version": 1,
+        "model": "momentum-v2",
+        "capturedAt": "2026-12-30T22:19:51.742Z",
+        "matchDate": "2026-12-30",
+        "picks": [
+          {
+            "market": "1X2",
+            "choice": "1",
+            "p": 0.44366132908334577
+          },
+          {
+            "market": "double",
+            "choice": "12",
+            "p": 0.7466054339125638
+          },
+          {
+            "market": "goals0",
+            "choice": "over",
+            "p": 0.7520684244434945
+          },
+          {
+            "market": "goals1",
+            "choice": "over",
+            "p": 0.5073774819399367
+          },
+          {
+            "market": "goals2",
+            "choice": "under",
+            "p": 0.7131740470886955
+          },
+          {
+            "market": "btts",
+            "choice": "yes",
+            "p": 0.5414992355685946
+          },
+          {
+            "market": "score",
+            "choice": "1:1",
+            "p": 0.12030405508685792
+          },
+          {
+            "market": "first",
+            "choice": "home",
+            "p": 0.5195844687409492
+          }
+        ],
+        "exactScores": {
+          "top3": [
+            {
+              "choice": "1:1",
+              "p": 0.12030405508685792
+            },
+            {
+              "choice": "1:0",
+              "p": 0.10070968549078141
+            },
+            {
+              "choice": "2:1",
+              "p": 0.0904828835969556
+            }
+          ],
+          "aligned": {
+            "choice": "1:0",
+            "p": 0.10070968549078141
+          }
+        }
+      }
     },
     {
       "round": 18,
@@ -2648,11 +2716,79 @@
       "time": "20:15",
       "home": "Ipswich Town",
       "away": "Chelsea",
-      "hg": null,
-      "ag": null,
-      "first": null,
+      "hg": 0,
+      "ag": 4,
+      "first": "away",
       "id": "ipswich-town-chelsea",
-      "source": "Premier League / Open Matchday"
+      "source": "Registo manual em lote",
+      "predictionSnapshot": {
+        "version": 1,
+        "model": "momentum-v2",
+        "capturedAt": "2026-12-30T22:19:51.747Z",
+        "matchDate": "2026-12-30",
+        "picks": [
+          {
+            "market": "1X2",
+            "choice": "2",
+            "p": 0.5075612633593868
+          },
+          {
+            "market": "double",
+            "choice": "12",
+            "p": 0.7685226337898535
+          },
+          {
+            "market": "goals0",
+            "choice": "over",
+            "p": 0.8008854401141475
+          },
+          {
+            "market": "goals1",
+            "choice": "over",
+            "p": 0.5769288608795923
+          },
+          {
+            "market": "goals2",
+            "choice": "under",
+            "p": 0.6470441400150201
+          },
+          {
+            "market": "btts",
+            "choice": "yes",
+            "p": 0.5833817627564832
+          },
+          {
+            "market": "score",
+            "choice": "1:1",
+            "p": 0.10757543143354577
+          },
+          {
+            "market": "first",
+            "choice": "away",
+            "p": 0.5652514276261364
+          }
+        ],
+        "exactScores": {
+          "top3": [
+            {
+              "choice": "1:1",
+              "p": 0.10757543143354577
+            },
+            {
+              "choice": "1:2",
+              "p": 0.09581791045020666
+            },
+            {
+              "choice": "0:1",
+              "p": 0.08868796422316241
+            }
+          ],
+          "aligned": {
+            "choice": "1:2",
+            "p": 0.09581791045020666
+          }
+        }
+      }
     },
     {
       "round": 19,
