@@ -38,3 +38,31 @@
 .score-aligned>div:last-child strong,.score-aligned>div:last-child span{display:block}
 .score-aligned>div:last-child strong{font-size:22px}
 @media(max-width:480px){.momentum-panel{padding:10px}.momentum-team{padding:8px}.momentum-team .crest{flex-shrink:0}.momentum-team .tagform{gap:2px}.momentum-team .tagform span{width:18px;height:20px;font-size:10px}.momentum-summary{grid-template-columns:1fr}.momentum-index strong{font-size:24px}.momentum-factor{grid-template-columns:minmax(0,1fr) 76px minmax(0,1fr);gap:7px}.score-pick{padding:9px 3px}.score-pick strong{font-size:22px}.score-pick>span,.score-pick small{font-size:10px}.score-aligned{padding:9px}}
+
+/* Exact-score evaluation uses the recorded primary prediction, not historical reconstructions. */
+.exact-results-panel{margin-bottom:18px}
+.exact-result-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.exact-result-stats>div{display:grid;align-content:space-between;gap:7px;min-width:0;background:#101a1a;border:1px solid var(--line);border-radius:11px;padding:12px}
+.exact-result-stats small,.exact-result-row small{display:block;color:var(--muted);font-size:11px;line-height:1.35}
+.exact-result-stats strong{font-size:26px;font-variant-numeric:tabular-nums;letter-spacing:-.7px;line-height:1.2}
+.exact-results-list{display:grid;gap:6px;margin:10px 0}
+.exact-result-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(65px,.23fr) minmax(65px,.23fr) minmax(90px,.32fr);align-items:center;gap:12px;padding:12px;background:#101a1a;border:1px solid var(--line);border-radius:10px}
+.exact-result-row.exact-result-hit{border-color:#3c6154;background:#192a24}
+.exact-result-game strong{display:block;font-size:13px;overflow-wrap:anywhere;line-height:1.4;margin-bottom:4px}
+.exact-result-number{display:grid;gap:2px;text-align:center;align-content:center}
+.exact-result-number strong{font-size:19px;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}
+.exact-result-status{display:grid;justify-items:end;gap:6px;text-align:right;font-size:12px}
+.exact-result-status b{overflow-wrap:anywhere}
+.exact-result-empty{font-size:13px;line-height:1.5;margin:12px 0}
+.exact-result-details{margin:12px 0;color:var(--muted);font-size:13px}
+.exact-result-details summary{cursor:pointer;padding:7px 0}
+.exact-result-details .exact-result-row{color:var(--fg)}
+.exact-match-badge{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;margin-top:12px;padding:8px;border:1px solid var(--line);border-radius:8px;background:#101a1a;font-size:12px}
+@media(max-width:600px){
+ .exact-result-stats>div{padding:9px 7px}
+ .exact-result-stats strong{font-size:21px}
+ .exact-result-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:8px;padding:10px}
+ .exact-result-game{grid-column:1/-1}
+ .exact-result-number{text-align:left}
+ .exact-result-status{justify-items:end}
+}

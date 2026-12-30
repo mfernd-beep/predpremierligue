@@ -126,6 +126,37 @@ function realOutcome(m,market){
  return outcomeLabel(m,'first',m.first);
 }
 function tally(rows){const hits=rows.filter(r=>r.hit===true).length,misses=rows.filter(r=>r.hit===false).length,unknown=rows.filter(r=>r.hit===null).length,n=hits+misses;return {hits,misses,unknown,n,rate:n?hits/n:null}}
+// Separate result-exact accuracy from aggregate market accuracy. Never
+// treat retroactively reconstructed forecasts as actually recorded predictions.
+function exactResultEntry(m,e=null){
+ if(!isDone(m))return null;
+ const mode=e?.mode??(validPredictionSnapshot(m.predictionSnapshot)?'saved':'unavailable');
+ const pick=mode==='saved'?(e?.rows.find(r=>r.market==='score')??m.predictionSnapshot.picks.find(p=>p.market==='score')):e?.rows.find(r=>r.market==='score');
+ return {m,mode,pick:pick??null,hit:pick?correct(m,'score',pick.choice):null};
+}
+function exactResultRows(entries,withReportButton=false){
+ return '<div class="exact-results-list">'+entries.map(({m,mode,pick,hit})=>{
+   const recorded=mode==='saved',status=recorded?(hit?'✓ Certo':'✕ Errado'):mode==='retrospective'?(hit?'Certo · retrospetivo':'Errado · retrospetivo'):'Sem prognóstico guardado';
+   return '<div class="exact-result-row '+(recorded&&hit?'exact-result-hit':'')+'" data-exact-mode="'+mode+'"><div class="exact-result-game"><strong>'+esc(m.home)+' – '+esc(m.away)+'</strong><small>Jornada '+m.round+' · '+fmtDate(m.date)+'</small></div><div class="exact-result-number"><small>Previsto</small><strong>'+ (pick?esc(outcomeLabel(m,'score',pick.choice)):'—')+'</strong><small>'+(pick?pct(pick.p):'')+'</small></div><div class="exact-result-number"><small>Final</small><strong>'+m.hg+' – '+m.ag+'</strong></div><div class="exact-result-status"><b class="'+(recorded?(hit?'green':'red'):'muted')+'">'+status+'</b>'+(withReportButton?'<button class="mini quiet" data-act="report" data-id="'+esc(m.id)+'">Ver acertos</button>':'')+'</div></div>';
+ }).join('')+'</div>';
+}
+function exactResultStats(entries){
+ const recorded=entries.filter(x=>x.mode==='saved'&&x.pick),hits=recorded.filter(x=>x.hit===true).length,n=recorded.length;
+ return '<div class="exact-result-stats"><div><small>Resultados exatos certos</small><strong class="green">'+hits+' / '+n+'</strong></div><div><small>Taxa de acerto</small><strong class="'+(n?'green':'muted')+'">'+(n?pct(hits/n):'—')+'</strong></div><div><small>Resultados exatos errados</small><strong class="red">'+(n-hits)+'</strong></div></div>';
+}
+function exactResultsDashboard(){
+ const entries=matches.filter(m=>isDone(m)&&validPredictionSnapshot(m.predictionSnapshot)).slice().sort((a,b)=>byDate(b,a)).map(m=>exactResultEntry(m));
+ const hits=entries.filter(x=>x.hit===true),misses=entries.filter(x=>x.hit===false);
+ return '<section class="panel exact-results-panel" aria-label="Resultados exatos certos"><div class="sectiontitle"><div><h2>Resultados exatos certos</h2><p class="muted momentum-caption">Comparação do resultado principal previsto com o resultado final registado.</p></div></div>'+exactResultStats(entries)+
+ (hits.length?exactResultRows(hits.slice(0,5),true)+(hits.length>5?'<details class="exact-result-details"><summary>Ver mais '+(hits.length-5)+' resultados certos</summary>'+exactResultRows(hits.slice(5),true)+'</details>':''):'<p class="exact-result-empty muted">'+(entries.length?'Ainda não há resultados exatos acertados.':'Assim que registares resultados com prognóstico guardado, os acertos aparecem aqui.')+'</p>')+
+ (misses.length?'<details class="exact-result-details"><summary>Ver resultados exatos errados ('+misses.length+')</summary>'+exactResultRows(misses,true)+'</details>':'')+
+ '<p class="muted momentum-caption">Só contam prognósticos guardados antes de aplicar o resultado. Os jogos antigos sem registo e as alternativas não contam nesta taxa.</p></section>';
+}
+function exactResultsReport(evaluated){
+ const entries=evaluated.map(({m,e})=>exactResultEntry(m,e)).filter(Boolean);
+ return '<section class="momentum-panel exact-results-panel exact-results-report"><div class="sectiontitle"><h2>Resultado exato · comparação</h2></div>'+exactResultStats(entries)+exactResultRows(entries)+
+ '<p class="muted momentum-caption">Só o prognóstico principal guardado conta para a taxa. As análises retrospetivas são identificadas e ficam fora da contagem.</p></section>';
+}
 function reportCard(m,e,open=false){
  const t=tally(e.rows);
  return '<details class="panel" style="margin-top:12px;padding:14px" '+(open?'open':'')+'><summary style="cursor:pointer"><strong>'+esc(m.home)+' '+m.hg+' – '+m.ag+' '+esc(m.away)+'</strong><span style="display:block;margin:6px 0 0;font-size:13px" class="muted">'+(t.n?'<b class="green">'+t.hits+' / '+t.n+' certos · '+pct(t.rate)+'</b> · '+t.misses+' errados'+(t.unknown?' · '+t.unknown+' não avaliado(s)':''):'Dados insuficientes para avaliar')+'</span></summary>'+
@@ -140,6 +171,7 @@ function reportBody(){
  return '<div class="modalheader"><div><div class="eyebrow">'+esc(league().name)+'</div><h2>'+ (modal.afterSave?'Resultados guardados · acertos':'Acertos dos prognósticos')+'</h2><p class="muted">'+games.length+' '+(games.length===1?'jogo concluído':'jogos concluídos')+'</p></div><button class="quiet" data-act="close">Fechar</button></div>'+
  '<div class="modalstats"><div class="stat"><label>Acerto</label><strong class="green">'+(t.rate===null?'—':pct(t.rate))+'</strong></div><div class="stat"><label>Certos</label><strong class="green">'+t.hits+'</strong></div><div class="stat"><label>Errados</label><strong class="red">'+t.misses+'</strong></div></div>'+
  '<p class="muted" style="font-size:13px">'+t.n+' mercados avaliados'+(t.unknown?' · '+t.unknown+' não avaliados (primeiro golo desconhecido)':'')+'. '+(saved?saved+' jogo(s) com prognóstico guardado. ':'')+(retro?retro+' jogo(s) com análise retrospetiva. ':'')+(noModel?noModel+' sem amostra suficiente. ':'')+'Uma seleção por mercado; o primeiro golo desconhecido não conta como erro.</p>'+
+ exactResultsReport(evaluated)+
  evaluated.map(({m,e})=>reportCard(m,e,evaluated.length<=3)).join('')+
  '<div class="actions" style="margin-top:16px"><button class="primary" data-act="close">Concluir</button></div>';
 }
@@ -151,10 +183,12 @@ function savedAccuracyPanel(){
 function matchCard(m,admin=false){
   const done=isDone(m),p=done?null:forecasts.get(m.id),top=p?.markets[0].options[0];
   const t=done?tally(validPredictionSnapshot(m.predictionSnapshot)?evaluatePrediction(m,matches).rows:history.filter(x=>x.match.id===m.id)):null;
+  const exact=done&&validPredictionSnapshot(m.predictionSnapshot)?exactResultEntry(m):null;
   return '<article class="matchcard"><div class="matchmeta"><span>J'+m.round+' · '+matchDate(m)+' · '+esc(matchTime(m))+'</span><span class="pill '+(done?'live':'pending')+'">'+(done?'Final':'Agendado')+'</span></div>'+
     '<div class="teamrow"><span class="teamlabel">'+crest(m.home)+esc(m.home)+'</span><b class="score '+(!done?'expected':'')+'">'+(done?m.hg:p?p.top.h:'–')+'</b></div>'+
     '<div class="teamrow"><span class="teamlabel">'+crest(m.away)+esc(m.away)+'</span><b class="score '+(!done?'expected':'')+'">'+(done?m.ag:p?p.top.a:'–')+'</b></div>'+
     (p?'<div class="probs">'+p.probs.map(v=>'<span style="width:'+v*100+'%"></span>').join('')+'</div><div class="probtext"><span>1 <b>'+pct(p.probs[0])+'</b></span><span>X <b>'+pct(p.probs[1])+'</b></span><span>2 <b>'+pct(p.probs[2])+'</b></span></div>':done?'<p class="muted" style="font-size:12px;margin:12px 0 0">Primeiro golo: '+esc(m.first==='home'?sn(m.home):m.first==='away'?sn(m.away):m.first==='none'?'Sem golos':'Desconhecido')+'</p>':'<p class="muted" style="font-size:12px">Dados insuficientes para previsão.</p>')+
+    (exact?'<div class="exact-match-badge '+(exact.hit?'green':'red')+'"><span>Exato previsto: '+esc(outcomeLabel(m,'score',exact.pick.choice))+'</span><b>'+(exact.hit?'✓ Certo':'✕ Errado')+'</b></div>':'')+
     '<div class="footmatch" style="flex-wrap:wrap"><span>'+(p?'Previsão: <b class="green">'+esc(top.label==='Empate'?'X':top.key)+' · '+pct(top.p)+'</b>':done?(t.n?'Acertos: <b class="green">'+t.hits+'/'+t.n+'</b> · '+pct(t.rate):'Resultado registado'):'')+'</span>'+(done&&admin?'<button class="mini quiet" data-act="report" data-id="'+m.id+'">Ver acertos</button>':'')+'<button class="mini" data-act="'+(admin?'edit':done?'report':'detail')+'" data-id="'+m.id+'">'+(admin?(done?'Editar resultado':'Inserir resultado'):(done?'Ver acertos':'Analisar jogo'))+'</button></div></article>'
 }
 function rankItems(list){let options=[];for(const m of list){const p=forecasts.get(m.id);if(!p)continue;for(const market of p.markets){if(s.market!=='all'&&market.key!==s.market)continue;const o=market.options[0];if(o.p*100>=s.min)options.push({m,market,o});}}
@@ -163,7 +197,7 @@ function rankRow(x){const{m,market,o}=x;return '<div class="rankitem"><div class
 function tableView(full=true){return '<div class="tablewrap"><table class="smalltable"><thead><tr><th>#</th><th>Equipa</th><th class="num">J</th>'+(full?'<th class="num">V</th><th class="num">E</th><th class="num">D</th><th class="num">GM</th><th class="num">GS</th>':'')+'<th class="num">DG</th><th class="num">Pts</th>'+(full?'<th>Forma</th>':'')+'</tr></thead><tbody>'+table.slice(0,full?league().teams:5).map((t,i)=>'<tr><td class="'+(i<4?'green':'muted')+'">'+(i+1)+'</td><td><span class="teamlabel">'+crest(t.team)+esc(full?t.team:sn(t.team))+'</span></td><td class="num">'+t.p+'</td>'+(full?['w','d','l','gf','ga'].map(k=>'<td class="num">'+t[k]+'</td>').join(''):'')+'<td class="num">'+(t.gd>0?'+':'')+t.gd+'</td><td class="num"><b>'+t.pts+'</b></td>'+(full?'<td>'+formTags(t.form)+'</td>':'')+'</tr>').join('')+'</tbody></table></div>'}
 function renderDashboard(){const done=matches.filter(isDone).length, upcoming=matches.filter(m=>m.round===nextRound()&&!isDone(m)),m=metrics(history.filter(x=>x.key==='1X2'));const total=metrics(history);
   return head('Visão geral','Os teus dados, previsões e resultados da época em curso.','<button class="primary" data-page="admin">Registar resultados</button>')+
-  stats([['Jogos concluídos',done+' / '+league().total,Math.round(done/league().total*100)+'% da época'],['Por realizar',league().total-done,'Jornada '+nextRound()+' a seguir'],['Acerto 1X2',m.rate===null?'—':pct(m.rate),m.hits+' / '+m.n+' · retrospetivo'],['Acerto global',total.rate===null?'—':pct(total.rate),total.n+' mercados · retrospetivo']])+savedAccuracyPanel()+
+  stats([['Jogos concluídos',done+' / '+league().total,Math.round(done/league().total*100)+'% da época'],['Por realizar',league().total-done,'Jornada '+nextRound()+' a seguir'],['Acerto 1X2',m.rate===null?'—':pct(m.rate),m.hits+' / '+m.n+' · retrospetivo'],['Acerto global',total.rate===null?'—':pct(total.rate),total.n+' mercados · retrospetivo']])+savedAccuracyPanel()+exactResultsDashboard()+
   '<div class="layout2"><section><div class="sectiontitle"><div><h2>Próximos jogos</h2><small>Jornada '+nextRound()+' · '+upcoming.length+' jogos</small></div><button class="quiet mini" data-act="allgames">Ver todos os jogos</button></div><div class="matchgrid">'+(upcoming.length?upcoming.slice(0,6).map(x=>matchCard(x)).join(''):'<div class="empty">Época concluída.</div>')+'</div></section><aside><section class="panel"><div class="sectiontitle"><h2>Maiores probabilidades</h2></div>'+rankItems(upcoming).slice(0,5).map(rankRow).join('')+'<button class="quiet" style="width:100%;margin-top:12px" data-page="predictions">Ver prognósticos</button></section><section class="panel" style="margin-top:16px"><div class="sectiontitle"><h2>Classificação</h2></div>'+tableView(false)+'<button class="mini quiet" style="width:100%;margin-top:12px" data-page="table">Ver tabela completa</button></section></aside></div>';
 }
 // Drafts are separate by league and remain in memory until a confirmed commit.
