@@ -2236,11 +2236,79 @@
       "time": "19:30",
       "home": "Coventry City",
       "away": "Brentford",
-      "hg": null,
-      "ag": null,
-      "first": null,
+      "hg": 1,
+      "ag": 3,
+      "first": "away",
       "id": "coventry-city-brentford",
-      "source": "Premier League / Open Matchday"
+      "source": "Registo manual em lote",
+      "predictionSnapshot": {
+        "version": 1,
+        "model": "momentum-v2",
+        "capturedAt": "2026-12-30T21:36:00.293Z",
+        "matchDate": "2026-12-30",
+        "picks": [
+          {
+            "market": "1X2",
+            "choice": "2",
+            "p": 0.5670227673025527
+          },
+          {
+            "market": "double",
+            "choice": "X2",
+            "p": 0.78549047756419
+          },
+          {
+            "market": "goals0",
+            "choice": "over",
+            "p": 0.8098595032623531
+          },
+          {
+            "market": "goals1",
+            "choice": "over",
+            "p": 0.5904899499969849
+          },
+          {
+            "market": "goals2",
+            "choice": "under",
+            "p": 0.6333802263018438
+          },
+          {
+            "market": "btts",
+            "choice": "yes",
+            "p": 0.5753663931315863
+          },
+          {
+            "market": "score",
+            "choice": "1:1",
+            "p": 0.10147104109229226
+          },
+          {
+            "market": "first",
+            "choice": "away",
+            "p": 0.606016923407126
+          }
+        ],
+        "exactScores": {
+          "top3": [
+            {
+              "choice": "1:1",
+              "p": 0.10147104109229226
+            },
+            {
+              "choice": "1:2",
+              "p": 0.09866304273230272
+            },
+            {
+              "choice": "0:1",
+              "p": 0.0910640900150673
+            }
+          ],
+          "aligned": {
+            "choice": "1:2",
+            "p": 0.09866304273230272
+          }
+        }
+      }
     },
     {
       "round": 18,
@@ -2248,11 +2316,79 @@
       "time": "19:30",
       "home": "Crystal Palace",
       "away": "AFC Bournemouth",
-      "hg": null,
-      "ag": null,
-      "first": null,
+      "hg": 0,
+      "ag": 2,
+      "first": "away",
       "id": "crystal-palace-afc-bournemouth",
-      "source": "Premier League / Open Matchday"
+      "source": "Registo manual em lote",
+      "predictionSnapshot": {
+        "version": 1,
+        "model": "momentum-v2",
+        "capturedAt": "2026-12-30T21:36:00.296Z",
+        "matchDate": "2026-12-30",
+        "picks": [
+          {
+            "market": "1X2",
+            "choice": "2",
+            "p": 0.3936789971191499
+          },
+          {
+            "market": "double",
+            "choice": "12",
+            "p": 0.7673301398069573
+          },
+          {
+            "market": "goals0",
+            "choice": "over",
+            "p": 0.8335025656066414
+          },
+          {
+            "market": "goals1",
+            "choice": "over",
+            "p": 0.628034585909685
+          },
+          {
+            "market": "goals2",
+            "choice": "under",
+            "p": 0.5936081623702485
+          },
+          {
+            "market": "btts",
+            "choice": "yes",
+            "p": 0.6429841719899808
+          },
+          {
+            "market": "score",
+            "choice": "1:1",
+            "p": 0.10271008688930766
+          },
+          {
+            "market": "first",
+            "choice": "away",
+            "p": 0.48732813856752355
+          }
+        ],
+        "exactScores": {
+          "top3": [
+            {
+              "choice": "1:1",
+              "p": 0.10271008688930766
+            },
+            {
+              "choice": "1:2",
+              "p": 0.08431401050222574
+            },
+            {
+              "choice": "2:1",
+              "p": 0.08188003753507686
+            }
+          ],
+          "aligned": {
+            "choice": "1:2",
+            "p": 0.08431401050222574
+          }
+        }
+      }
     },
     {
       "round": 18,
@@ -2260,11 +2396,79 @@
       "time": "19:30",
       "home": "Fulham",
       "away": "Arsenal",
-      "hg": null,
-      "ag": null,
-      "first": null,
+      "hg": 1,
+      "ag": 2,
+      "first": "home",
       "id": "fulham-arsenal",
-      "source": "Premier League / Open Matchday"
+      "source": "Registo manual em lote",
+      "predictionSnapshot": {
+        "version": 1,
+        "model": "momentum-v2",
+        "capturedAt": "2026-12-30T21:36:00.298Z",
+        "matchDate": "2026-12-30",
+        "picks": [
+          {
+            "market": "1X2",
+            "choice": "2",
+            "p": 0.5775359878870626
+          },
+          {
+            "market": "double",
+            "choice": "X2",
+            "p": 0.8100345164345975
+          },
+          {
+            "market": "goals0",
+            "choice": "over",
+            "p": 0.7430501735273933
+          },
+          {
+            "market": "goals1",
+            "choice": "under",
+            "p": 0.5047127398363938
+          },
+          {
+            "market": "goals2",
+            "choice": "under",
+            "p": 0.7239805520707496
+          },
+          {
+            "market": "btts",
+            "choice": "no",
+            "p": 0.5118372050528139
+          },
+          {
+            "market": "score",
+            "choice": "0:1",
+            "p": 0.12362302399562589
+          },
+          {
+            "market": "first",
+            "choice": "away",
+            "p": 0.6160236293636829
+          }
+        ],
+        "exactScores": {
+          "top3": [
+            {
+              "choice": "0:1",
+              "p": 0.12362302399562589
+            },
+            {
+              "choice": "1:1",
+              "p": 0.1104119529551936
+            },
+            {
+              "choice": "0:2",
+              "p": 0.10893301101440091
+            }
+          ],
+          "aligned": {
+            "choice": "0:1",
+            "p": 0.12362302399562589
+          }
+        }
+      }
     },
     {
       "round": 18,
@@ -2272,11 +2476,79 @@
       "time": "19:30",
       "home": "Manchester United",
       "away": "Sunderland",
-      "hg": null,
-      "ag": null,
-      "first": null,
+      "hg": 2,
+      "ag": 0,
+      "first": "home",
       "id": "manchester-united-sunderland",
-      "source": "Premier League / Open Matchday"
+      "source": "Registo manual em lote",
+      "predictionSnapshot": {
+        "version": 1,
+        "model": "momentum-v2",
+        "capturedAt": "2026-12-30T21:36:00.299Z",
+        "matchDate": "2026-12-30",
+        "picks": [
+          {
+            "market": "1X2",
+            "choice": "1",
+            "p": 0.40038252485067216
+          },
+          {
+            "market": "double",
+            "choice": "12",
+            "p": 0.7584902890744596
+          },
+          {
+            "market": "goals0",
+            "choice": "over",
+            "p": 0.8038776539208917
+          },
+          {
+            "market": "goals1",
+            "choice": "over",
+            "p": 0.5818426142869659
+          },
+          {
+            "market": "goals2",
+            "choice": "under",
+            "p": 0.6417056690091225
+          },
+          {
+            "market": "btts",
+            "choice": "yes",
+            "p": 0.6065006901006443
+          },
+          {
+            "market": "score",
+            "choice": "1:1",
+            "p": 0.1108284848921459
+          },
+          {
+            "market": "first",
+            "choice": "home",
+            "p": 0.49054922470464346
+          }
+        ],
+        "exactScores": {
+          "top3": [
+            {
+              "choice": "1:1",
+              "p": 0.1108284848921459
+            },
+            {
+              "choice": "2:1",
+              "p": 0.08630661031485352
+            },
+            {
+              "choice": "1:2",
+              "p": 0.0810611194499286
+            }
+          ],
+          "aligned": {
+            "choice": "2:1",
+            "p": 0.08630661031485352
+          }
+        }
+      }
     },
     {
       "round": 18,
@@ -2284,11 +2556,79 @@
       "time": "19:30",
       "home": "Newcastle United",
       "away": "Nottingham Forest",
-      "hg": null,
-      "ag": null,
-      "first": null,
+      "hg": 2,
+      "ag": 2,
+      "first": "home",
       "id": "newcastle-united-nottingham-forest",
-      "source": "Premier League / Open Matchday"
+      "source": "Registo manual em lote",
+      "predictionSnapshot": {
+        "version": 1,
+        "model": "momentum-v2",
+        "capturedAt": "2026-12-30T21:36:00.302Z",
+        "matchDate": "2026-12-30",
+        "picks": [
+          {
+            "market": "1X2",
+            "choice": "1",
+            "p": 0.48888674135416416
+          },
+          {
+            "market": "double",
+            "choice": "12",
+            "p": 0.7512520011722178
+          },
+          {
+            "market": "goals0",
+            "choice": "over",
+            "p": 0.7508916992804736
+          },
+          {
+            "market": "goals1",
+            "choice": "over",
+            "p": 0.5059167057589101
+          },
+          {
+            "market": "goals2",
+            "choice": "under",
+            "p": 0.7143751552501871
+          },
+          {
+            "market": "btts",
+            "choice": "yes",
+            "p": 0.5314558966682592
+          },
+          {
+            "market": "score",
+            "choice": "1:1",
+            "p": 0.11807808703436734
+          },
+          {
+            "market": "first",
+            "choice": "home",
+            "p": 0.5523426013669206
+          }
+        ],
+        "exactScores": {
+          "top3": [
+            {
+              "choice": "1:1",
+              "p": 0.11807808703436734
+            },
+            {
+              "choice": "1:0",
+              "p": 0.10775990317249513
+            },
+            {
+              "choice": "2:1",
+              "p": 0.09430237018132881
+            }
+          ],
+          "aligned": {
+            "choice": "1:0",
+            "p": 0.10775990317249513
+          }
+        }
+      }
     },
     {
       "round": 18,
